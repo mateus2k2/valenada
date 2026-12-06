@@ -223,7 +223,7 @@ Everything below is in the user's workspace at
 
 - **`SIID_PIID_MAP.md`** — the authoritative MIOT schema for xiaomi.vacuum.b108gl.
   Pulled from the public spec page at
-  <https://home.miot-spec.com/spec/xiaomi.vacuum.b108gl>. Covers 11 services:
+  <https://home.miot-spec.com/en/spec/xiaomi.vacuum.b108gl>. Covers 11 services:
   vacuum (SIID 2), battery (3), alarm (4), physical-controls-locked (5),
   vacuum-extend (6, where DND lives), vacuum-map (7, with map-notify event),
   brush-cleaner main/side/mop (8, 9, 11), filter (10), language (14). Every

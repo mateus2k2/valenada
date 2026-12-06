@@ -1,0 +1,13 @@
+- Better UI
+- Linhas na limpeza
+- Rust 100% rewrite of valetudo
+
+- Reverse-engineer the radar/laser protocol - Melhorar camera
+- The clean way would've been to run "mi_app only" by reverse-engineering wifi_app_server's DynamicSetMode trigger
+- Proper + non-disruptive: a kernel module hooking the r8-video buffer-done callback (or check whether demo_rplidar/wifi_app_server already republishes frames via shm/IPC for the app's own cloud-camera feature — that'd be the vendor's real pipeline to tap). Higher effort / needs more RE.
+- Voice playback 
+
+- Test Reset button recovery 
+- Test wifi recovery
+- Find USB and UART console PINS
+

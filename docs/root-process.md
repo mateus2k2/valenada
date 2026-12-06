@@ -344,18 +344,16 @@ full set is in [`images/intenro/`](images/intenro/) and
 
 ![Chip / clip wiring](images/intenro/IMG_20261102_152559033_HDR.jpg)
 ![Programming setup](images/intenro/IMG_20261102_152730561_HDR.jpg)
-![Reflash](images/intenro/IMG_20261201_092310373_HDR.jpg)
-![Reflash](images/intenro/IMG_20261204_111042809_HDR.jpg)
+![Reflash](images/setup/IMG_20261201_204955069_HDR.jpg)
 
-Flash-chip datasheet: [`DS-00820-GD5F2GM7UE-Rev1.5.pdf`](images/intenro/DS-00820-GD5F2GM7UE-Rev1.5.pdf) (GigaDevice).
+More images on the exact tools used are in [`images/setup/`](images/setup/).
+
+Flash-chip datasheet: [`DS-00820-GD5F2GM7UE-Rev1.5.pdf`](images/DS-00820-GD5F2GM7UE-Rev1.5.pdf) (GigaDevice).
 
 ### Debug / UART connector pinout
 
-![Debug connector pinout](images/intenro/dreame_debug_connector_pinout.png)
-
-### Result — map rendered locally, no cloud
-
-![Local map](images/intenro/mapa.jpeg)
+I still haven't found a UART console on this board, but the UBOOT gnd and tx pins is as follows. I used a separed serial to USB-C adapter board, but I am preaty sure the CH341A can be used for this as well. Following this image as reference, L5 is GND and R3 is TX from the robot, connect to RX on your USB adapter. The other pins are not used for this purpose, but I am sure the SoC UART and USB is in there somewhere.
+![Debug connector pinout](images/intenro/IMG_20261102_154214583_HDR-copy.jpg)
 
 ---
 
