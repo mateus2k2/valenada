@@ -1,0 +1,45 @@
+# ===== secrets / personal — NEVER commit =====
+# .env            = HA credentials
+# .mcp.json       = local MCP server config
+# private/        = private connection sheet (device token, IP), old README
+# memory/         = research memory, contains per-device keys & tokens
+.env
+.mcp.json
+private/
+memory/
+
+# ===== third-party clones / working copies =====
+# .tmp/ holds relocated clones (rea-workspace, ...); the rest were locked in place
+.tmp/
+Valetudo/
+rea/
+home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/
+xiaomi-cloud-tokens-extractor/
+tools/
+
+# ===== large / binary / vendor data =====
+# *.apk = Xiaomi Home APK (large, proprietary); logs/ = UART captures;
+# robot_bins/ = pulled vendor firmware; robot_data/ = personal map blobs
+*.apk
+logs/
+robot_bins/
+robot_data/
+.venv/
+
+# ===== build artifacts =====
+target/
+*.rlib
+*.rmeta
+__pycache__/
+*.pyc
+*.o
+*.obj
+*.exe
+
+# ===== OS cruft =====
+Thumbs.db
+.DS_Store
+desktop.ini
+
+
+scripts/snander/
