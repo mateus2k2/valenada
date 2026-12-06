@@ -1908,6 +1908,54 @@ fn http_conn(mut s: TcpStream, state: State) {
         return;
     }
 
+    // Audio upload: POST an mp3/wav body here and the robot plays it out its
+    // speaker (mp3 -> volume-aware mi_play.sh/madplay; wav -> aplay). Playback is
+    // backgrounded so the request returns at once.
+    if path == "/api/audio/play" {
+        let cl = req
+            .lines()
+            .find(|l| l.to_ascii_lowercase().starts_with("content-length:"))
+            .and_then(|l| l.split(':').nth(1))
+            .and_then(|vv| vv.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        let hdr_end = buf.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4).unwrap_or(buf.len());
+        let mut body: Vec<u8> = buf.get(hdr_end..).map(|s| s.to_vec()).unwrap_or_default();
+        while (cl == 0 || body.len() < cl) && start.elapsed() < Duration::from_secs(30) {
+            match s.read(&mut tmp) {
+                Ok(0) => break,
+                Ok(n) => body.extend_from_slice(&tmp[..n]),
+                Err(_) => break,
+            }
+        }
+        let is_wav = body.len() >= 12 && &body[0..4] == b"RIFF";
+        let (ext, play_cmd): (&str, &str) = if is_wav {
+            ("wav", "aplay /tmp/b108gl_play.wav")
+        } else {
+            ("mp3", "mi_play.sh play_audio /tmp/b108gl_play.mp3")
+        };
+        let dest = format!("/tmp/b108gl_play.{ext}");
+        let ok = !body.is_empty() && std::fs::write(&dest, &body).is_ok();
+        run_sh("killall madplay aplay 2>/dev/null; true"); // stop any current clip
+        if ok {
+            let _ = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(play_cmd)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+        }
+        let okj = format!("{{\"ok\":{},\"bytes\":{},\"fmt\":\"{}\"}}", ok, body.len(), ext);
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            okj.len()
+        );
+        let _ = s.write_all(resp.as_bytes());
+        let _ = s.write_all(okj.as_bytes());
+        let _ = s.flush();
+        return;
+    }
+
     let (status, ctype, body) = handle_http(path, &params, &state);
     let resp = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
@@ -2291,6 +2339,31 @@ fn handle_http(
         "/control" => ("200 OK".into(), "text/html; charset=utf-8".into(), CONTROL_UI.into()),
         "/wifi" => ("200 OK".into(), "text/html; charset=utf-8".into(), WIFI_UI.into()),
         "/camera" => ("200 OK".into(), "text/html; charset=utf-8".into(), CAMERA_UI.into()),
+        "/audio" => ("200 OK".into(), "text/html; charset=utf-8".into(), AUDIO_UI.into()),
+        "/api/audio/volume" => {
+            // ?level=N sets the speaker volume; always returns the current level.
+            if let Some(n) = qi(p, "level") {
+                run_sh(&format!("mi_play.sh set_volume {}", n.clamp(0, 100)));
+            }
+            let cur = run_sh("mi_play.sh get_volume");
+            let lvl: i64 = cur.trim().lines().last().and_then(|x| x.trim().parse().ok()).unwrap_or(70);
+            ok_json(json!({ "level": lvl }))
+        }
+        "/api/audio/stop" => {
+            run_sh("killall madplay aplay 2>/dev/null; true");
+            ok_json(json!({ "ok": true }))
+        }
+        "/api/audio/beep" => {
+            // play the stock power-on chime (quick end-to-end speaker test)
+            let _ = std::process::Command::new("sh")
+                .arg("-c")
+                .arg("mi_play.sh play_audio /audio_files/10.mp3")
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+            ok_json(json!({ "ok": true }))
+        }
         "/api/state" => ok_json(state_json(state)),
         "/api/sensors" => sensors_json(),
         "/debug" => ("200 OK".into(), "text/html; charset=utf-8".into(), DEBUG_UI.into()),
@@ -2669,7 +2742,7 @@ input{width:120px}
 #faultbanner{display:none;background:#5a1d1d;border:1px solid #f85149;color:#ffd7d5;border-radius:8px;padding:10px 12px;margin:10px 0;line-height:1.5}
 </style></head><body>
 <header><span id=dot class=dot></span><b>b108gl</b> <span id=hstatus style="color:#8b949e"></span>
-<span style="margin-left:auto"></span><a href="/">simple</a> <a href="/map">map</a> <a href="/camera">camera</a></header>
+<span style="margin-left:auto"></span><a href="/">simple</a> <a href="/map">map</a> <a href="/camera">camera</a> <a href="/audio">audio</a></header>
 <div class=wrap>
 <div id=faultbanner></div>
 <section><h3>Quick controls</h3>
@@ -2795,6 +2868,61 @@ async function connect(){const ssid=document.getElementById('ssid').value.trim()
 async function rev(){try{const j=await(await fetch('/api/wifi/revert')).json();document.getElementById('msg').textContent=j.ok?'reverted to the previous network':(j.error||'revert failed');}catch(e){}}
 stat();setInterval(stat,5000);
 </script></body></html>"##;
+
+const AUDIO_UI: &str = r##"<!doctype html><html><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>b108gl audio</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#101418;color:#e6edf3}
+header{padding:12px 16px;background:#161b22;border-bottom:1px solid #30363d;font-weight:600}
+.wrap{padding:16px;max-width:900px;margin:auto}
+.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:8px;cursor:pointer;padding:8px 14px;font-size:14px}
+button:disabled{opacity:.5}
+input[type=range]{background:#0d1117;border:1px solid #30363d;border-radius:8px}
+.muted{color:#8b949e;font-size:13px}
+a{color:#58a6ff;text-decoration:none}
+label{font-size:13px;color:#8b949e}
+</style></head><body>
+<header>&#128266; Audio <span style="float:right;font-weight:400"><a href="/">&larr; home</a></span></header>
+<div class=wrap>
+ <div class=card>
+  <div class=row><label>Volume</label><input type=range id=vol min=0 max=100 style="flex:1"><b id=volv>--</b></div>
+ </div>
+ <div class=card>
+  <div style="font-weight:600;margin-bottom:6px">Play your own sound</div>
+  <div class=muted style="margin-bottom:10px">Pick an <b>MP3</b> or <b>WAV</b> file (e.g. a voice clip you recorded on your phone) and it plays out the robot's speaker.</div>
+  <div class=row>
+   <input type=file id=f accept="audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav">
+   <button id=playb onclick=play()>&#9654; Play on robot</button>
+   <button onclick=stop()>&#9632; Stop</button>
+   <button onclick=beep()>Test chime</button>
+  </div>
+  <div id=msg class=muted style="margin-top:10px"></div>
+ </div>
+ <div class=muted>Recording from the browser mic needs HTTPS, which this page isn't &mdash; so record on your phone/PC and upload the file here. MP3 plays at the robot's voice volume (slider above); WAV plays at the file's own level.</div>
+</div>
+<script>
+function E(i){return document.getElementById(i)}
+async function loadVol(){try{var j=await(await fetch('/api/audio/volume')).json();E('vol').value=j.level;E('volv').textContent=j.level;}catch(e){}}
+E('vol').oninput=function(){E('volv').textContent=this.value;};
+E('vol').onchange=async function(){await fetch('/api/audio/volume?level='+this.value);};
+async function play(){
+ var file=E('f').files[0]; if(!file){E('msg').textContent='Pick a file first.';return;}
+ E('playb').disabled=true; E('msg').textContent='Uploading '+file.name+' ('+Math.round(file.size/1024)+' KB)…';
+ try{
+  var buf=await file.arrayBuffer();
+  var j=await(await fetch('/api/audio/play',{method:'POST',body:buf})).json();
+  E('msg').textContent=j.ok?('▶ Playing on robot ('+j.fmt+', '+j.bytes+' bytes).'):'Failed (empty file or write error).';
+ }catch(e){E('msg').textContent='Error: '+e;}
+ E('playb').disabled=false;
+}
+async function stop(){await fetch('/api/audio/stop');E('msg').textContent='Stopped.';}
+async function beep(){await fetch('/api/audio/beep');E('msg').textContent='Playing test chime.';}
+loadVol();
+</script>
+</body></html>"##;
 
 const CAMERA_UI: &str = r##"<!doctype html><html><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
