@@ -2891,32 +2891,82 @@ label{font-size:13px;color:#8b949e}
   <div class=row><label>Volume</label><input type=range id=vol min=0 max=100 style="flex:1"><b id=volv>--</b></div>
  </div>
  <div class=card>
-  <div style="font-weight:600;margin-bottom:6px">Play your own sound</div>
-  <div class=muted style="margin-bottom:10px">Pick an <b>MP3</b> or <b>WAV</b> file (e.g. a voice clip you recorded on your phone) and it plays out the robot's speaker.</div>
+  <div style="font-weight:600;margin-bottom:6px">Record or upload a sound</div>
+  <div class=muted style="margin-bottom:10px">Record from your mic (needs the <b>https</b> address + mic permission), or pick an <b>MP3</b>/<b>WAV</b> file &mdash; it plays out the robot's speaker.</div>
   <div class=row>
+   <button id=recb onclick=rec()>&#127908; Record</button>
    <input type=file id=f accept="audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav">
-   <button id=playb onclick=play()>&#9654; Play on robot</button>
+   <button id=playb onclick=play()>&#9654; Play file on robot</button>
    <button onclick=stop()>&#9632; Stop</button>
    <button onclick=beep()>Test chime</button>
   </div>
+  <audio id=prev controls style="display:none;margin-top:10px;width:100%"></audio>
+  <div class=row style="margin-top:8px"><button id=sendrec onclick="postBlob(lastWav,'recording')" style="display:none">&#9654; Play recording on robot again</button></div>
   <div id=msg class=muted style="margin-top:10px"></div>
  </div>
- <div class=muted>Recording from the browser mic needs HTTPS, which this page isn't &mdash; so record on your phone/PC and upload the file here. MP3 plays at the robot's voice volume (slider above); WAV plays at the file's own level.</div>
+ <div class=muted>MP3 plays at the robot's voice volume (slider above); WAV &amp; mic recordings play at their own level. Recordings are captured mono 16&nbsp;kHz, auto-play on the robot, and stay as a local preview you can replay.</div>
 </div>
 <script>
 function E(i){return document.getElementById(i)}
+var lastWav=null, recording=false, mediaStream, audioCtx, proc, srcNode, gain, chunks;
 async function loadVol(){try{var j=await(await fetch('/api/audio/volume')).json();E('vol').value=j.level;E('volv').textContent=j.level;}catch(e){}}
 E('vol').oninput=function(){E('volv').textContent=this.value;};
 E('vol').onchange=async function(){await fetch('/api/audio/volume?level='+this.value);};
+function secure(){return window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;}
+if(!secure()){E('recb').disabled=true;E('recb').title='Open this page over https to record from the mic';}
+async function rec(){
+ if(recording){stopRec();return;}
+ if(!secure()){E('msg').textContent='Recording needs the https address + mic permission.';return;}
+ try{mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});}
+ catch(e){E('msg').textContent='Mic blocked: '+e;return;}
+ audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+ if(audioCtx.state==='suspended'){try{await audioCtx.resume();}catch(e){}}
+ srcNode=audioCtx.createMediaStreamSource(mediaStream);
+ proc=audioCtx.createScriptProcessor(4096,1,1);
+ gain=audioCtx.createGain(); gain.gain.value=0; // mute local monitoring (no feedback)
+ chunks=[];
+ proc.onaudioprocess=function(e){chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));};
+ srcNode.connect(proc); proc.connect(gain); gain.connect(audioCtx.destination);
+ recording=true; E('recb').textContent='⏹ Stop recording'; E('recb').classList.add('on'); E('msg').textContent='Recording…';
+}
+function stopRec(){
+ recording=false; E('recb').textContent='🎤 Record'; E('recb').classList.remove('on');
+ try{proc.disconnect();srcNode.disconnect();gain.disconnect();mediaStream.getTracks().forEach(function(t){t.stop();});}catch(e){}
+ var len=0; chunks.forEach(function(c){len+=c.length;});
+ var all=new Float32Array(len), o=0; chunks.forEach(function(c){all.set(c,o);o+=c.length;});
+ var sr=audioCtx.sampleRate; try{audioCtx.close();}catch(e){}
+ var ds=downsample(all,sr,16000);
+ if(ds.length<160){E('msg').textContent='Too short — hold Record a moment longer.';return;}
+ lastWav=encodeWav(ds,16000);
+ E('prev').src=URL.createObjectURL(lastWav); E('prev').style.display='block'; E('sendrec').style.display='inline-block';
+ postBlob(lastWav,'recording');
+}
+function downsample(buf,inR,outR){
+ if(outR>=inR) return buf;
+ var r=inR/outR, n=Math.round(buf.length/r), out=new Float32Array(n);
+ for(var i=0;i<n;i++){var idx=i*r,a=Math.floor(idx),b=Math.min(a+1,buf.length-1),f=idx-a;out[i]=buf[a]*(1-f)+buf[b]*f;}
+ return out;
+}
+function encodeWav(s,rate){
+ var ab=new ArrayBuffer(44+s.length*2), v=new DataView(ab);
+ function wr(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i));}
+ wr(0,'RIFF');v.setUint32(4,36+s.length*2,true);wr(8,'WAVE');wr(12,'fmt ');
+ v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+ v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+ wr(36,'data');v.setUint32(40,s.length*2,true);
+ var o=44;for(var i=0;i<s.length;i++){var x=Math.max(-1,Math.min(1,s[i]));v.setInt16(o,x<0?x*0x8000:x*0x7fff,true);o+=2;}
+ return new Blob([ab],{type:'audio/wav'});
+}
+async function postBlob(blob,label){
+ if(!blob){E('msg').textContent='Nothing recorded yet.';return;}
+ E('msg').textContent='Uploading '+label+' ('+Math.round(blob.size/1024)+' KB)…';
+ try{var j=await(await fetch('/api/audio/play',{method:'POST',body:blob})).json();
+  E('msg').textContent=j.ok?('▶ Playing '+label+' on the robot.'):'Failed (empty or write error).';}
+ catch(e){E('msg').textContent='Error: '+e;}
+}
 async function play(){
  var file=E('f').files[0]; if(!file){E('msg').textContent='Pick a file first.';return;}
- E('playb').disabled=true; E('msg').textContent='Uploading '+file.name+' ('+Math.round(file.size/1024)+' KB)…';
- try{
-  var buf=await file.arrayBuffer();
-  var j=await(await fetch('/api/audio/play',{method:'POST',body:buf})).json();
-  E('msg').textContent=j.ok?('▶ Playing on robot ('+j.fmt+', '+j.bytes+' bytes).'):'Failed (empty file or write error).';
- }catch(e){E('msg').textContent='Error: '+e;}
- E('playb').disabled=false;
+ E('playb').disabled=true; await postBlob(file,file.name); E('playb').disabled=false;
 }
 async function stop(){await fetch('/api/audio/stop');E('msg').textContent='Stopped.';}
 async function beep(){await fetch('/api/audio/beep');E('msg').textContent='Playing test chime.';}
