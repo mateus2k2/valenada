@@ -1,0 +1,47 @@
+[package]
+name = "valetudo-frontend"
+version = "2026.10.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Web UI of valetudo-rs (Leptos, client-side rendered WebAssembly)"
+
+# Not a member of the workspace in ../..: it targets wasm32 and is built with trunk.
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "valetudo-frontend"
+path = "src/main.rs"
+
+[dependencies]
+valetudo-types = { path = "../types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# Everything that needs a browser is only pulled in for wasm32, so `cargo test`
+# on the host compiles (and tests) just the plain-Rust logic.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+leptos = { version = "0.8", features = ["csr"] }
+gloo-net = { version = "0.8", default-features = false, features = ["http", "json"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "CanvasRenderingContext2d", "CssStyleDeclaration", "Document", "DomRect", "Element",
+    "Event", "EventSource", "EventTarget", "AddEventListenerOptions", "HashChangeEvent", "Headers", "History",
+    "HtmlCanvasElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "ImageData",
+    "KeyboardEvent", "Location", "MediaQueryList", "MessageEvent", "MouseEvent", "Navigator",
+    "Performance", "PointerEvent", "ResizeObserver", "ResizeObserverEntry", "Storage",
+    "TextMetrics", "Touch", "TouchEvent", "TouchList", "WheelEvent", "Window", "console",
+    # Map pages: carpet hatching, map export download.
+    "Blob", "BlobPropertyBag", "CanvasPattern", "HtmlAnchorElement", "Url",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,409 @@
+//! System options (`robot/capabilities/SystemRobotOptions.tsx` with
+//! `Speaker.tsx`, `VoicePackManagement.tsx` and `DoNotDisturb.tsx`).
+
+use super::common::supports;
+use crate::api::client;
+use crate::api::store::{use_store, Query};
+use crate::api::types::{Capability, DoNotDisturbConfiguration, VoicePackManagementCommand};
+use crate::components::{
+    CapabilityContainer, CapabilityItem, Checkbox, IconView, PaperContainer, Spinner, TextField,
+};
+use crate::icons::Icon;
+use crate::options::settings_logic::{format_time, local_to_utc, parse_time, utc_to_local};
+use leptos::prelude::*;
+
+const DO_NOT_DISTURB_HELP: &str = r#"
+## Do not disturb
+
+Some firmwares allow you to define a do not disturb period where certain features of the robot are disabled.
+What exactly changes may differ based on robot vendor, model and firmware version.
+
+For example, the robot might not continue a partially finished task which has been interrupted due to the
+robot having to charge.
+As charging back up to 100% battery may take a few hours, it could happen that the robot attempts to continue cleaning
+at 3am, which is often considered undesirable.
+
+Another thing that can be affected by the DND setting is the auto empty dock as those are usually pretty loud.
+
+
+**Please note that DND times are evaluated and stored as UTC. They are only displayed in your current browser timezone
+for your convenience.**
+"#;
+
+const VOICEPACK_HELP: &str = r#"
+## Voice packs
+
+Custom voice packs are a bit more complicated as the exact format differs depending on your choice of robot.
+
+As I personally don't really care about them, this feature is a bit rough around the edges.
+For me, these things are first and foremost tools that should simply work and do so reliably.
+Thus, I'm fine with it just talking english as that's perfectly serviceable for a tool.
+
+If you want to install a custom one anyways, you will need a voicepack in the correct format as required by your
+robot hosted on some http server. Note that the official CDN is often blocked in the robots firmware meaning that just
+using the official URL likely won't work.
+
+Depending on the model of robot, you will also need a hash of that voice pack file.
+The type of hash differs depending on the firmware.
+
+Furthermore, you'll also need to specify a language code. That value largely doesn't matter much unless you use a reserved code.
+"EN", "CN" etc are often codes reserved for the inbuilt voice packs of the firmware.
+
+Usually it's possible to revert to the initially installed voice pack by specifying one of those inbuilt voicepack codes during the install.
+"#;
+
+/// A button in the "success" colour that shows a spinner while busy.
+#[component]
+fn ActionButton(
+    label: &'static str,
+    #[prop(into)] busy: Signal<bool>,
+    #[prop(optional)] plain: bool,
+    #[prop(into)] on_click: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <button
+            class="btn list-item-button"
+            class:success=!plain
+            disabled=move || busy.get()
+            on:click=move |_| on_click.run(())
+        >
+            {move || busy.get().then(|| view! { <Spinner/> })}
+            {label}
+        </button>
+    }
+}
+
+/// Speaker volume and test sound.
+#[component]
+fn Speaker() -> impl IntoView {
+    let store = use_store();
+    let volume = Query::new(client::fetch_speaker_volume_state);
+    let changing = RwSignal::new(false);
+    let testing = RwSignal::new(false);
+    // While the user drags and until the robot confirmed, the slider shows
+    // what was picked.
+    let picked = RwSignal::new(None::<f64>);
+    let slider_value = move || {
+        picked
+            .get()
+            .unwrap_or_else(|| volume.with(|v| v.map_or(0.0, |v| v.volume)))
+    };
+    let commit = move |value: f64| {
+        picked.set(Some(value));
+        // Whatever happens, the slider follows the robot again after 5s.
+        set_timeout(
+            move || {
+                picked.try_set(None);
+            },
+            std::time::Duration::from_millis(5_000),
+        );
+        store.run_command(
+            changing,
+            Capability::SpeakerVolumeControl.as_str(),
+            async move {
+                client::send_speaker_volume(value).await?;
+                client::fetch_speaker_volume_state().await
+            },
+            move |state| {
+                volume.set(state);
+                picked.set(None);
+            },
+        );
+    };
+    let loading =
+        Signal::derive(move || changing.get() || volume.is_fetching() || volume.is_pending());
+    view! {
+        <CapabilityItem title="Speaker" loading=loading>
+            <Show
+                when=move || !volume.is_error()
+                fallback=|| view! { <p class="error-text">"Error loading speaker state."</p> }
+            >
+                <div class="volume-row">
+                    <IconView icon=Icon::Volume/>
+                    <input
+                        type="range"
+                        class="slider"
+                        min="0"
+                        max="100"
+                        aria-label="Volume"
+                        title=move || format!("{}", slider_value())
+                        disabled=move || volume.is_fetching()
+                        prop:value=move || slider_value().to_string()
+                        on:input=move |ev| {
+                            if let Ok(value) = event_target_value(&ev).parse::<f64>() {
+                                picked.set(Some(value));
+                            }
+                        }
+                        on:change=move |ev| {
+                            if let Ok(value) = event_target_value(&ev).parse::<f64>() {
+                                commit(value);
+                            }
+                        }
+                    />
+                    <span class="volume-value">{move || format!("{}", slider_value())}</span>
+                </div>
+                <ActionButton
+                    label="Test sound volume"
+                    busy=testing
+                    on_click=move |()| {
+                        store
+                            .run_command(
+                                testing,
+                                Capability::SpeakerTest.as_str(),
+                                client::send_speaker_test_command(),
+                                |()| {},
+                            );
+                    }
+                />
+            </Show>
+        </CapabilityItem>
+    }
+}
+
+/// Installing a voice pack from a URL.
+#[component]
+fn VoicePackManagement() -> impl IntoView {
+    let store = use_store();
+    let state = Query::new(client::fetch_voice_pack_management_state);
+    let url = RwSignal::new(String::new());
+    let language = RwSignal::new(String::new());
+    let hash = RwSignal::new(String::new());
+    let sending = RwSignal::new(false);
+    let status_type = move || {
+        state.with(|s| {
+            s.map(|s| s.operation_status.type_.clone())
+                .unwrap_or_default()
+        })
+    };
+    let downloading = move || status_type() == "downloading";
+    let working = move || matches!(status_type().as_str(), "downloading" | "installing");
+    // While the robot is busy, its progress is polled every second.
+    if let Ok(handle) = set_interval_with_handle(
+        move || {
+            let busy = state.with_untracked(|s| {
+                s.is_some_and(|s| {
+                    matches!(
+                        s.operation_status.type_.as_str(),
+                        "downloading" | "installing"
+                    )
+                })
+            });
+            if busy {
+                state.refetch();
+            }
+        },
+        std::time::Duration::from_millis(1_000),
+    ) {
+        on_cleanup(move || handle.clear());
+    }
+    let command_disabled = Signal::derive(move || state.with(|s| s.is_none()) || working());
+    let progress = move || {
+        state.with(|s| {
+            s.and_then(|s| s.operation_status.progress)
+                .filter(|p| *p > 0.0)
+        })
+    };
+    let loading =
+        Signal::derive(move || state.is_fetching() || sending.get() || state.with(|s| s.is_none()));
+    view! {
+        <CapabilityItem title="Voice packs" loading=loading help_text=VOICEPACK_HELP>
+            <Show
+                when=move || !state.is_error()
+                fallback=|| {
+                    view! { <p class="error-text">"Error loading voice pack management state."</p> }
+                }
+            >
+                <p class="voice-pack-language">
+                    "Current language: "
+                    {move || state.with(|s| s.map(|s| s.current_language.clone()).unwrap_or_default())}
+                </p>
+                <Show when=move || status_type() == "error">
+                    <p class="error-text">"Error installing voice pack. Check the log for details."</p>
+                </Show>
+                <Show when=working>
+                    <p class="subtitle">
+                        {move || if downloading() { "Downloading..." } else { "Installing..." }}
+                    </p>
+                    <div class="progress voice-pack-progress" class:indeterminate=move || progress().is_none()>
+                        <div
+                            class="progress-bar"
+                            style:width=move || format!("{}%", progress().unwrap_or(100.0).clamp(0.0, 100.0))
+                            style:background-color=move || {
+                                if downloading() { "var(--success)" } else { "var(--c-purple)" }
+                            }
+                        ></div>
+                    </div>
+                </Show>
+                <TextField label="URL" value=url placeholder="https://" disabled=command_disabled/>
+                <TextField
+                    label="Language code"
+                    value=language
+                    placeholder="VA"
+                    disabled=command_disabled
+                />
+                <TextField label="Hash" value=hash disabled=command_disabled/>
+                <ActionButton
+                    label="Set voice pack"
+                    plain=true
+                    busy=Signal::derive(move || sending.get() || command_disabled.get())
+                    on_click=move |()| {
+                        let command = VoicePackManagementCommand {
+                            action: "download".to_owned(),
+                            url: url.get_untracked(),
+                            language: language.get_untracked(),
+                            hash: hash.get_untracked(),
+                        };
+                        store
+                            .run_command(
+                                sending,
+                                Capability::VoicePackManagement.as_str(),
+                                async move {
+                                    client::send_voice_pack_management_command(&command).await
+                                },
+                                move |()| state.refetch(),
+                            );
+                    }
+                />
+            </Show>
+        </CapabilityItem>
+    }
+}
+
+/// Minutes between UTC and local time, as `Date.getTimezoneOffset()`.
+fn timezone_offset() -> i32 {
+    js_sys::Date::new_0().get_timezone_offset() as i32
+}
+
+/// Quiet hours. Stored in UTC, edited in local time.
+#[component]
+fn DoNotDisturb() -> impl IntoView {
+    let store = use_store();
+    let stored = Query::new(client::fetch_do_not_disturb_configuration);
+    let edit = RwSignal::new(None::<DoNotDisturbConfiguration>);
+    let enabled = RwSignal::new(false);
+    let updating = RwSignal::new(false);
+    let offset = timezone_offset();
+    Effect::new(move |_| {
+        if let Some(config) = stored.data() {
+            enabled.set(config.enabled);
+            edit.set(Some(config));
+        }
+    });
+    let local = move |start: bool| {
+        edit.with(|c| {
+            c.as_ref().map_or_else(String::new, |c| {
+                let (hour, minute) = utc_to_local(if start { c.start } else { c.end }, offset);
+                format_time(hour, minute)
+            })
+        })
+    };
+    let set_local = move |start: bool, value: String| {
+        let Some((hour, minute)) = parse_time(&value) else {
+            return;
+        };
+        let time = local_to_utc(hour, minute, offset);
+        edit.update(|c| {
+            if let Some(c) = c {
+                if start {
+                    c.start = time;
+                } else {
+                    c.end = time;
+                }
+            }
+        });
+    };
+    let utc = move || {
+        let time = |t: Option<crate::api::types::DoNotDisturbTime>| {
+            t.map_or_else(|| "??:??".to_owned(), |t| format_time(t.hour, t.minute))
+        };
+        edit.with(|c| {
+            format!(
+                "UTC: {} \u{2014} {}",
+                time(c.as_ref().map(|c| c.start)),
+                time(c.as_ref().map(|c| c.end))
+            )
+        })
+    };
+    let disabled = move || !enabled.get();
+    let loading = Signal::derive(move || {
+        updating.get() || stored.is_fetching() || stored.with(|s| s.is_none())
+    });
+    let time_field = move |label: &'static str, start: bool| {
+        view! {
+            <label class="field">
+                <span class="field-label">{label}</span>
+                <span class="field-control">
+                    <input
+                        class="input"
+                        type="time"
+                        disabled=disabled
+                        prop:value=move || local(start)
+                        on:change=move |ev| set_local(start, event_target_value(&ev))
+                    />
+                </span>
+            </label>
+        }
+    };
+    view! {
+        <CapabilityItem title="Do not disturb" loading=loading help_text=DO_NOT_DISTURB_HELP>
+            <Show
+                when=move || !stored.is_error()
+                fallback=|| view! { <p class="error-text">"Error loading DND configuration."</p> }
+            >
+                <Checkbox
+                    label="Enabled"
+                    checked=enabled
+                    on_change=move |value| {
+                        edit.update(|c| {
+                            if let Some(c) = c {
+                                c.enabled = value;
+                            }
+                        });
+                    }
+                />
+                <div class="form-row dnd-times">
+                    {time_field("Start time", true)} {time_field("End time", false)}
+                </div>
+                <p class="secondary-text dnd-utc">{utc}</p>
+                <ActionButton
+                    label="Apply"
+                    busy=updating
+                    on_click=move |()| {
+                        let Some(config) = edit.get_untracked() else {
+                            return;
+                        };
+                        store
+                            .run_command(
+                                updating,
+                                Capability::DoNotDisturb.as_str(),
+                                async move {
+                                    client::send_do_not_disturb_configuration(&config).await
+                                },
+                                move |()| stored.refetch(),
+                            );
+                    }
+                />
+            </Show>
+        </CapabilityItem>
+    }
+}
+
+/// The page: one card per supported feature.
+#[component]
+pub fn SystemRobotOptions() -> impl IntoView {
+    let store = use_store();
+    // Volume and test sound only make sense together.
+    let speaker = supports(store, Capability::SpeakerVolumeControl)
+        && supports(store, Capability::SpeakerTest);
+    let voice_packs = supports(store, Capability::VoicePackManagement);
+    let do_not_disturb = supports(store, Capability::DoNotDisturb);
+    view! {
+        <PaperContainer>
+            <CapabilityContainer>
+                {speaker.then(|| view! { <Speaker/> })}
+                {voice_packs.then(|| view! { <VoicePackManagement/> })}
+                {do_not_disturb.then(|| view! { <DoNotDisturb/> })}
+            </CapabilityContainer>
+        </PaperContainer>
+    }
+}

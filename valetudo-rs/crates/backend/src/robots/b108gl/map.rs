@@ -1,0 +1,253 @@
+//! S20+ map: decode the captured map-upload object and convert it to a
+//! [`ValetudoMap`].
+//!
+//! During a clean the robot uploads a processed map object
+//! `{"version":2,"data": base64(AES-128-CBC(zlib(JSON)))}` (captured to
+//! `/data/rusttest/mapobj_*.bin`). The inner JSON is a room-segmented occupancy
+//! raster (1 byte/cell = room grid_id; 0 = unknown/furniture, 1 = free) plus the
+//! grid origin/resolution (mm), the dock pose and the room table. We decrypt it
+//! (per-device key, fixed IV) and rebuild Valetudo's pixel layers + entities.
+//! See the repo's map-format notes for the full reverse engineering.
+
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::path::Path;
+
+use serde_json::Value;
+use valetudo_types::map::{entity_type, LayerType, MapEntity, MapLayer, MapSize, ValetudoMap};
+use valetudo_types::MetaData;
+
+const MAP_DIR: &str = "/data/rusttest";
+/// Fixed IV (also the key-derivation salt in firmware); same on every unit.
+const IV: &[u8; 16] = b"ABCDEF1234123412";
+
+fn mapup_key() -> Option<[u8; 16]> {
+    let raw = std::env::var("B108GL_MAPUP_KEY")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/data/rusttest/mapup.key").ok())?;
+    let hex: String = raw.chars().filter(char::is_ascii_hexdigit).collect();
+    if hex.len() < 32 {
+        return None;
+    }
+    let mut k = [0u8; 16];
+    for i in 0..16 {
+        k[i] = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(k)
+}
+
+/// Lenient standard-base64 decode (ignores non-alphabet bytes, padding optional).
+fn b64_decode(s: &str) -> Vec<u8> {
+    let mut t = [255u8; 256];
+    for (i, c) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        .iter()
+        .enumerate()
+    {
+        t[*c as usize] = i as u8;
+    }
+    let (mut buf, mut bits) = (0u32, 0u32);
+    let mut out = Vec::with_capacity(s.len() / 4 * 3);
+    for &c in s.as_bytes() {
+        let v = t[c as usize];
+        if v == 255 {
+            continue;
+        }
+        buf = (buf << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+        }
+    }
+    out
+}
+
+fn aes_cbc_dec(data: &[u8], key: &[u8; 16], iv: &[u8; 16]) -> Vec<u8> {
+    use cbc::cipher::generic_array::GenericArray;
+    use cbc::cipher::{BlockDecryptMut, KeyIvInit};
+    type Dec = cbc::Decryptor<aes::Aes128>;
+    let mut dec = Dec::new(key.into(), iv.into());
+    let n = data.len() / 16 * 16;
+    let mut out = data[..n].to_vec();
+    for chunk in out.chunks_mut(16) {
+        dec.decrypt_block_mut(GenericArray::from_mut_slice(chunk));
+    }
+    out
+}
+
+fn inflate_zlib(data: &[u8]) -> Option<Vec<u8>> {
+    miniz_oxide::inflate::decompress_to_vec_zlib(data).ok()
+}
+
+/// Decode a captured map object into its inner JSON.
+pub fn decode_mapobj(raw: &[u8]) -> Option<Value> {
+    let j: Value = serde_json::from_slice(raw).ok()?;
+    let data = j.get("data")?.as_str()?;
+    let ct = b64_decode(data);
+    if ct.len() < 16 {
+        return None;
+    }
+    let key = mapup_key()?;
+    let pt = aes_cbc_dec(&ct, &key, IV);
+    let inflated = inflate_zlib(&pt)?;
+    serde_json::from_slice(&inflated).ok()
+}
+
+/// Newest captured map object (by mtime) that carries a raster (`map_data`).
+pub fn load_latest(dir: &Path) -> Option<Value> {
+    let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter(|e| {
+            let n = e.file_name();
+            let n = n.to_string_lossy();
+            n.starts_with("mapobj_") && n.ends_with(".bin")
+        })
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0)); // newest first
+    for (_, path) in files {
+        if let Some(j) = std::fs::read(&path).ok().and_then(|b| decode_mapobj(&b)) {
+            if j.get("map_data").and_then(Value::as_str).is_some() {
+                return Some(j);
+            }
+        }
+    }
+    None
+}
+
+/// mtime of the newest `mapobj_*.bin`, to skip re-decoding an unchanged map.
+pub fn latest_mtime(dir: &Path) -> Option<std::time::SystemTime> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter(|e| {
+            let n = e.file_name();
+            let n = n.to_string_lossy();
+            n.starts_with("mapobj_") && n.ends_with(".bin")
+        })
+        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .max()
+}
+
+pub fn map_dir() -> &'static Path {
+    Path::new(MAP_DIR)
+}
+
+/// Convert a decoded map object into a [`ValetudoMap`]. `pose` is the live robot
+/// pose `(x_mm, y_mm, angle_deg)`, if known.
+pub fn to_valetudo_map(j: &Value, pose: Option<(f64, f64, f64)>) -> Option<ValetudoMap> {
+    let f = |k: &str| j.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+    let width = f("width") as usize;
+    let height = f("height") as usize;
+    let res_mm = f("resolution");
+    if width == 0 || height == 0 || res_mm <= 0.0 {
+        return None;
+    }
+    let raster = inflate_zlib(&b64_decode(j.get("map_data")?.as_str()?))?;
+    if raster.len() < width * height {
+        return None;
+    }
+
+    let pixel_size = (res_mm / 10.0).round().max(1.0) as i64; // cm per pixel
+    let ox_cells = (f("origin_x") / res_mm).round() as i64;
+    let oy_cells = (f("origin_y") / res_mm).round() as i64;
+
+    // grid_id -> room_id, and room_id -> name
+    let mut room_of: HashMap<u8, i64> = HashMap::new();
+    if let Some(arr) = j.get("map_room_info").and_then(Value::as_array) {
+        for r in arr {
+            if let (Some(g), Some(rid)) = (
+                r.get("grid_id").and_then(Value::as_i64),
+                r.get("room_id").and_then(Value::as_i64),
+            ) {
+                room_of.insert(g as u8, rid);
+            }
+        }
+    }
+    let mut name_of: HashMap<i64, String> = HashMap::new();
+    if let Some(arr) = j.get("room_attrs").and_then(Value::as_array) {
+        for r in arr {
+            if let Some(id) = r.get("id").and_then(Value::as_i64) {
+                if let Some(n) = r.get("room_name").and_then(Value::as_str) {
+                    if !n.is_empty() {
+                        name_of.insert(id, n.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    // gather pixels in Valetudo pixel coords (cell + origin offset, y-down)
+    let mut floor: Vec<i64> = Vec::new();
+    let mut segs: BTreeMap<u8, Vec<i64>> = BTreeMap::new();
+    let (mut maxpx, mut maxpy) = (0i64, 0i64);
+    for row in 0..height {
+        let base = row * width;
+        for col in 0..width {
+            let v = raster[base + col];
+            if v == 0 {
+                continue; // unknown / furniture hole
+            }
+            let px = col as i64 + ox_cells;
+            let py = row as i64 + oy_cells;
+            maxpx = maxpx.max(px);
+            maxpy = maxpy.max(py);
+            if v >= 3 {
+                segs.entry(v).or_default().extend([px, py]);
+            } else {
+                floor.extend([px, py]); // 1 = free, unsegmented
+            }
+        }
+    }
+
+    let mut layers: Vec<MapLayer> = Vec::new();
+    if let Ok(l) = MapLayer::new(LayerType::Floor, &floor, MetaData::new()) {
+        layers.push(l);
+    }
+    for (g, px) in segs {
+        // The segment id is the grid_id (3..12) — that's what the room-sweep
+        // action consumes. The name is keyed by the grid_id's room_id.
+        let rid = room_of.get(&g).copied().unwrap_or(g as i64);
+        let mut md = MetaData::new();
+        md.insert("segmentId".into(), (g as i64).to_string().into());
+        if let Some(n) = name_of.get(&rid) {
+            md.insert("name".into(), n.clone().into());
+        }
+        if let Ok(l) = MapLayer::new(LayerType::Segment, &px, md) {
+            layers.push(l);
+        }
+    }
+
+    // entities (points in cm = world_mm / 10; origin cancels out)
+    let mut entities = Vec::new();
+    if j.get("have_pile").and_then(Value::as_i64) != Some(0) {
+        entities.push(MapEntity::point(
+            entity_type::CHARGER_LOCATION,
+            (f("pile_x") / 10.0).round() as i64,
+            (f("pile_y") / 10.0).round() as i64,
+        ));
+    }
+    if let Some((x, y, a)) = pose {
+        let mut e = MapEntity::point(
+            entity_type::ROBOT_POSITION,
+            (x / 10.0).round() as i64,
+            (y / 10.0).round() as i64,
+        );
+        e.meta_data.insert("angle".into(), (a.round() as i64).into());
+        entities.push(e);
+    }
+
+    let size = MapSize {
+        x: (maxpx + 1) * pixel_size,
+        y: (maxpy + 1) * pixel_size,
+    };
+    Some(ValetudoMap::new(
+        MetaData::new(),
+        size,
+        pixel_size,
+        layers,
+        entities,
+        uuid::Uuid::new_v4().to_string(),
+    ))
+}

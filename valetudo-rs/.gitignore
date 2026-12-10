@@ -1,0 +1,7 @@
+# Rust build output
+/target
+/crates/*/target
+
+# Trunk scratch / parallel-agent frontend builds (the committed dist/ is the real one)
+/crates/frontend/dist-*/
+*.trunk-lock

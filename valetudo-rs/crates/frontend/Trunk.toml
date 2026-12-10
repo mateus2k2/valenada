@@ -1,0 +1,14 @@
+[build]
+target = "index.html"
+dist = "dist"
+# The backend serves the frontend from "/" and the app uses relative URLs,
+# so file names carry no content hash.
+filehash = false
+public_url = "./"
+
+[serve]
+# `trunk serve` for development: forwards the API to a running backend.
+port = 18582
+
+[[proxy]]
+backend = "http://127.0.0.1:18581/api/"
