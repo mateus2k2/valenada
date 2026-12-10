@@ -1,0 +1,56 @@
+[package]
+name = "valetudo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rust port of the Valetudo backend"
+
+[dependencies]
+valetudo-types = { path = "../types" }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "signal", "macros", "fs", "io-util"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query", "original-uri"] }
+tower-http = { version = "0.6", features = ["compression-gzip"] }
+async-trait = "0.1"
+indexmap = "2"
+uuid = { version = "1", features = ["v4", "v5"] }
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false }
+tokio-stream = "0.1"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+# Interface addresses (getifaddrs), for network advertisement.
+if-addrs = "0.13"
+# Already in tokio's dependency tree; sets SO_REUSEADDR on the SSDP and mDNS sockets.
+socket2 = "0.6"
+# MQTT client (MQTT 3.1.1, tokio). TLS is switched on by the `mqtt-tls` feature.
+rumqttc = { version = "0.25", default-features = false }
+# zlib deflate and CRC-32 for the map payload; both are already in the tree through tower-http.
+miniz_oxide = "0.9"
+# AES-128-CBC to decrypt the S20+ map-upload object (pure Rust, cross-compiles via zig).
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+crc32fast = "1"
+# Mozilla root certificates for MQTT over TLS when no CA is configured.
+webpki-roots = { version = "1", optional = true }
+# HTTPS client for the updater: rustls with ring (smaller and simpler to
+# cross-compile than rustls's default, aws-lc-rs) and the Mozilla root certificates.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+
+include_dir = { version = "0.7", optional = true }
+
+[features]
+default = ["updater", "mqtt-tls"]
+# Lets the updater reach its update provider over HTTPS. Without it every
+# update check ends in a download error.
+updater = ["dep:ureq", "dep:rustls"]
+# MQTT over TLS (custom CA, client certificates). Without it a TLS connection fails with an error.
+mqtt-tls = ["rumqttc/use-rustls-no-provider", "dep:rustls", "dep:webpki-roots"]
+# Compiles the built frontend (../frontend/dist, from `trunk build --release`) into the binary.
+# VALETUDO_FRONTEND_PATH still takes precedence when set.
+embedded-frontend = ["dep:include_dir"]
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

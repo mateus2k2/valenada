@@ -1,0 +1,46 @@
+valetudo-rs
+===========
+
+This is a Rust port of Valetudo (https://github.com/Hypfer/Valetudo),
+Copyright the Valetudo contributors, licensed under the Apache License 2.0.
+
+The HTTP API, data model and behaviour follow the original project.
+Data files under crates/backend/res that are derived from the original
+(default configuration, default map) remain under the Apache License 2.0.
+
+zoo-ids
+-------
+
+crates/backend/src/zoo_ids.rs is a port of the zoo-ids package
+(https://github.com/bryanmylee/zoo-ids), version 2.0.7, and the word lists
+crates/backend/res/zoo_ids_adjectives.txt and zoo_ids_animals.txt are taken
+from it. Its random number generator is Alea by Johannes Baagøe.
+
+Copyright (c) Bryan Lee
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
+The following files under crates/frontend/assets are copied unchanged from the
+original project (Valetudo/frontend/public, Valetudo/frontend/src/assets/icons
+and Valetudo/frontend/src/map/structures/icons) and remain under the Apache
+License 2.0: favicon.ico, apple-touch-icon.png, android-chrome-192x192.png,
+android-chrome-512x512.png, manifest.json, robots.txt, valetudo_logo_with_name.svg,
+valetudo_sad.svg, valetudo_splash.svg and the map icons in assets/map/.
+All other icons of the frontend (crates/frontend/src/icons.rs) were drawn for
+this port.
+
+The help texts of the map pages (crates/frontend/src/map/help.rs) are taken
+from the original project (Valetudo/frontend/src/map/res and
+Valetudo/frontend/src/options/res) and remain under the Apache License 2.0.
+The map editors use the original's handle icons in assets/map/ (delete_zone,
+move_zone, scale_zone and rotate_zone), covered by the paragraph above.
