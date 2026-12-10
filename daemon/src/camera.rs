@@ -169,36 +169,94 @@ fn splice_step(data: &[u8], base: usize, w: usize, h: usize) -> f64 {
 /// Returns `(base, found)`; `found == false` means no whole frame is present
 /// (cameras parked while docked, or every buffer mid-DMA) so the caller should
 /// keep showing the last good frame.
-fn pick_buffer(data: &[u8], c: &Cam) -> (usize, bool) {
-    let frame = c.w * c.h;
-    // the other camera's geometry, for the wrong-width coherence test
-    let (ow, oh) = if c.w >= 800 { (680usize, 380usize) } else { (800usize, 480usize) };
-    let need = frame.max(ow * oh);
-    if data.len() < need {
-        return (0, false);
+const VAR_MIN: f64 = 40.0; // above the near-black parked-buffer floor (~1)
+const COH_MAX: f64 = 3.0; // own row-seam of a coherent image (shear/noise reads higher)
+const SPLICE_OK: f64 = 15.0; // below this the frame is whole; above it is spliced
+
+/// Evaluate one candidate offset: Some(splice_step) if it is a real,
+/// correctly-sized, coherent frame for `c` (passes the variance + wrong-width
+/// tests); None otherwise. `ow/oh` is the other camera's geometry.
+fn eval_candidate(data: &[u8], c: &Cam, ow: usize, oh: usize, b: usize) -> Option<f64> {
+    let need = (c.w * c.h).max(ow * oh);
+    if b + need > data.len() {
+        return None;
     }
-    let maxbase = data.len() - need;
-    const VAR_MIN: f64 = 40.0; // above the near-black parked-buffer floor (~1)
-    const COH_MAX: f64 = 3.0; // own row-seam of a coherent image (shear/noise reads higher)
-    const SPLICE_OK: f64 = 15.0; // below this the frame is whole; above it is spliced
-    let mut best: Option<(f64, usize)> = None; // (splice_step, base)
-    let mut b = 0usize;
-    while b <= maxbase {
-        if frame_var(data, b, c.w, c.h) >= VAR_MIN {
-            let own = row_seam(data, b, c.w, c.h);
-            if own < COH_MAX && own < row_seam(data, b, ow, oh) {
-                let sp = splice_step(data, b, c.w, c.h);
-                if best.map_or(true, |(bs, _)| sp < bs) {
-                    best = Some((sp, b));
-                }
+    if frame_var(data, b, c.w, c.h) < VAR_MIN {
+        return None;
+    }
+    let own = row_seam(data, b, c.w, c.h);
+    if own >= COH_MAX || own >= row_seam(data, b, ow, oh) {
+        return None;
+    }
+    Some(splice_step(data, b, c.w, c.h))
+}
+
+/// Pick the least-spliced real frame among a set of candidate offsets.
+fn pick_among<I: Iterator<Item = usize>>(data: &[u8], c: &Cam, cands: I) -> (usize, bool) {
+    let (ow, oh) = if c.w >= 800 { (680usize, 380usize) } else { (800usize, 480usize) };
+    let mut best: Option<(f64, usize)> = None;
+    for b in cands {
+        if let Some(sp) = eval_candidate(data, c, ow, oh, b) {
+            if best.map_or(true, |(bs, _)| sp < bs) {
+                best = Some((sp, b));
             }
         }
-        b += PAGE;
     }
     match best {
         Some((sp, base)) => (base, sp <= SPLICE_OK),
         None => (0, false),
     }
+}
+
+/// Full page-aligned scan — the fallback when the DMA register isn't live
+/// (cameras parked while docked). Used by snapshots and host tests too.
+fn pick_buffer(data: &[u8], c: &Cam) -> (usize, bool) {
+    let (ow, oh) = if c.w >= 800 { (680usize, 380usize) } else { (800usize, 480usize) };
+    let need = (c.w * c.h).max(ow * oh);
+    if data.len() < need {
+        return (0, false);
+    }
+    pick_among(data, c, (0..=data.len() - need).step_by(PAGE))
+}
+
+/// The r8-video capture controller's "current DMA buffer" register holds the
+/// physical address of the buffer being filled right now (offset +0x10;
+/// cam0 @ 0x40056010, cam1 @ 0x40064010). Reading it (busybox `devmem` uses
+/// mmap, which /dev/mem allows for MMIO even though read() is blocked) lets us
+/// grab just the live ring instead of scanning the whole region. Returns the
+/// buffer's offset within our CMA region, or None when idle/parked (reg reads 0).
+fn dma_cur_offset(n: u8) -> Option<usize> {
+    let addr = if n == 0 { "0x40056010" } else { "0x40064010" };
+    let out = std::process::Command::new("/sbin/devmem").arg(addr).output().ok()?;
+    let txt = String::from_utf8_lossy(&out.stdout);
+    let hex = txt.trim().trim_start_matches("0x").trim_start_matches("0X");
+    let v = u64::from_str_radix(hex, 16).ok()?;
+    if v >= REGION_BASE && v < REGION_BASE + REGION_LEN as u64 {
+        Some((v - REGION_BASE) as usize)
+    } else {
+        None
+    }
+}
+
+/// Candidate offsets around the live DMA buffer: the current buffer and its ring
+/// neighbours (±3 buffers at the camera's pitch). The just-completed buffer is in
+/// there; `pick_among` selects the cleanest. This is the whole speed win — a
+/// handful of candidates instead of ~930 page-aligned positions.
+fn dma_ring(c: &Cam, n: u8) -> Option<Vec<usize>> {
+    let off = dma_cur_offset(n)?;
+    let pitch = if c.w >= 800 { 0x5e000i64 } else { 0x40000i64 };
+    Some(
+        (-3..=3)
+            .filter_map(|k| {
+                let o = off as i64 + k * pitch;
+                if o >= 0 {
+                    Some(o as usize)
+                } else {
+                    None
+                }
+            })
+            .collect(),
+    )
 }
 
 /// Locate the freshest coherent frame within an already-read region and copy
@@ -355,7 +413,12 @@ pub fn grab_jpeg_stream(
     let frame = c.w * c.h;
     let mut data = vec![0u8; REGION_LEN];
     read_region(f, 0, &mut data)?;
-    let (base, found) = pick_buffer(&data, c);
+    // Fast path: the controller's DMA register points at the live buffer, so we
+    // only evaluate its ring neighbours (streaming). Fallback: full scan (parked).
+    let (base, found) = match dma_ring(c, n) {
+        Some(cands) => pick_among(&data, c, cands.into_iter()),
+        None => pick_buffer(&data, c),
+    };
     let base = base.min(REGION_LEN.saturating_sub(frame));
     let luma = if found || tk.last_good.is_none() {
         let fr = data[base..base + frame].to_vec();
