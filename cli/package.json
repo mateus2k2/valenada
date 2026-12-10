@@ -1,0 +1,20 @@
+{
+  "name": "b108gl-root",
+  "version": "1.0.0",
+  "description": "Produce a rooted Xiaomi S20+ (xiaomi.vacuum.b108gl) NAND image by injecting a debug-console param into the misc partition.",
+  "bin": {
+    "b108gl-root": "bin/b108gl-root.js"
+  },
+  "scripts": {
+    "test": "node test/misc.test.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "README.md"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=16"
+  }
+}
