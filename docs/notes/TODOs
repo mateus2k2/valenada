@@ -1,21 +1,18 @@
 - Test Reset button recovery 
 - Test wifi recovery - Apertando os dois botões do robo
 - Find USB and UART console PINS
+- Validar docs e CLI
+- Release mnagments 
 
-- refactor Docs
-- CLI to modify images 
-- WIFI config
-- Place for camera
-- Place for the debug sensors 
-
+Change name from valetudo to valenada
+Make page for the debug sensors 
 Run "mi_app only" by reverse-engineering wifi_app_server's DynamicSetMode trigger
-kernel module hooking the r8-video buffer-done callback 
+Camera	- Put the camera on the manual controll page. Make the camera work and implement the talk back feature like we had Does not decode the video stream. The original uses a JavaScript library for this. kernel module hooking the r8-video buffer-done callback 
 GoToLocation — this firmware has no go-to-point MIOT action (service 6 only exposes discrete remote nudges), so there's nothing to map it to.
 ZoneCleaning — the set-zone payload format (action 2/9) is undocumented/RE-gated; I won't ship a guessed binary coordinate encoding.
-WifiConfiguration — skipped on purpose to honor your never-lock-out constraint (a bad set-wifi could drop the robot off the LAN).
-Camera	Does not decode the video stream. The original uses a JavaScript library for this.
+WifiConfiguration — lets do it, create a page were we can edit the wifi credentials like we had
 Timer	Executing a segment-cleanup timer left the mock robot's status at docked. This has not been investigated.
 Updater	Still points to upstream GitHub releases, which are Node builds.
 DoNotDisturb — codes exist (siid6/piid3 switch + piid4), but piid4 packs start/end into one uint; I'd need to RE the packing first, so it's a small RE task, not a clean add.
 VoicePackManagement — service 14 exists but download-voice takes structured params I haven't mapped.
-Live map capture ("Map") — doable and the biggest win. I have the
+Live map capture ("Map") — doable and the biggest win
