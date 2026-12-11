@@ -13,7 +13,7 @@ const QUIRKS_HELP: &str = r#"
 ## Quirks
 
 Valetudo aims to be a generic abstraction. That means that it tries to unify vendor-specific commands and concepts
-into generic ones so that you don't have to worry about which brand of robot you buy as Valetudo will work
+into generic ones so that you don't have to worry about which brand of robot you buy as Valenada will work
 the same on all of them.
 
 Sometimes however there might be things that only one Vendor or even only one model of robot does.

@@ -108,7 +108,7 @@ pub fn AnalyticsPage() -> impl IntoView {
                     "- a gap that widens the further those two circles have drifted apart."
                 </p>
                 <p class="analytics-section">
-                    "Here's the desired state of that visualization for Valetudo:"
+                    "Here's the desired state of that visualization for Valenada:"
                 </p>
                 <div class="analytics-figure-row">
                     <Venn2/>
