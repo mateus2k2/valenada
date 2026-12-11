@@ -293,7 +293,8 @@ impl ValetudoRobot for B108glValetudoRobot {
                 .route("/mapup", any(mapup_handler))
                 .route("/api/v2/robot/debug/sensors", get(debug_sensors::sensors_api))
                 .route("/api/v2/robot/camera/frame", get(camera_frame))
-                .route("/api/v2/robot/camera/stream", get(camera_stream)),
+                .route("/api/v2/robot/camera/stream", get(camera_stream))
+                .route("/api/v2/robot/audio/play", any(audio_play)),
         )
     }
 }
@@ -419,4 +420,31 @@ async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) 
         .header(axum::http::header::CACHE_CONTROL, "no-store")
         .body(body)
         .unwrap()
+}
+
+/// Talk-back: POST a WAV or MP3 body and the robot plays it out its speaker
+/// (WAV via `aplay`, MP3 via `mi_play.sh`). Any current clip is stopped first.
+async fn audio_play(body: axum::body::Bytes) -> axum::Json<serde_json::Value> {
+    let is_wav = body.len() >= 12 && &body[0..4] == b"RIFF";
+    let (ext, play_cmd) = if is_wav {
+        ("wav", "aplay /tmp/b108gl_play.wav")
+    } else {
+        ("mp3", "mi_play.sh play_audio /tmp/b108gl_play.mp3")
+    };
+    let dest = format!("/tmp/b108gl_play.{ext}");
+    let ok = !body.is_empty() && std::fs::write(&dest, &body).is_ok();
+    let _ = std::process::Command::new("sh")
+        .arg("-c")
+        .arg("killall madplay aplay 2>/dev/null; true")
+        .status();
+    if ok {
+        let _ = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(play_cmd)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    axum::Json(serde_json::json!({ "ok": ok, "bytes": body.len(), "fmt": ext }))
 }
