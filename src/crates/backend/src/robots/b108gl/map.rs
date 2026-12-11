@@ -118,20 +118,39 @@ pub fn load_latest(dir: &Path) -> Option<Value> {
 
 /// mtime of the newest `mapobj_*.bin`, to skip re-decoding an unchanged map.
 pub fn latest_mtime(dir: &Path) -> Option<std::time::SystemTime> {
-    std::fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .filter(|e| {
-            let n = e.file_name();
-            let n = n.to_string_lossy();
-            n.starts_with("mapobj_") && n.ends_with(".bin")
-        })
+    let mapobjs = std::fs::read_dir(dir).ok().into_iter().flatten().flatten().filter(|e| {
+        let n = e.file_name();
+        let n = n.to_string_lossy();
+        n.starts_with("mapobj_") && n.ends_with(".bin")
+    });
+    // Also watch the local room-name overrides, so a rename re-renders the map.
+    let names = std::fs::metadata(dir.join("roomnames.json")).ok();
+    mapobjs
         .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .chain(names.and_then(|m| m.modified().ok()))
         .max()
 }
 
 pub fn map_dir() -> &'static Path {
     Path::new(MAP_DIR)
+}
+
+/// Local room-name overrides, keyed by grid_id (as a string). The robot's own
+/// `room_name` is cloud-only and empty when running cloud-free, so renames are
+/// kept here and applied by the map renderer. Reversible; no robot state.
+pub fn room_name_overrides() -> HashMap<String, String> {
+    std::fs::read_to_string(map_dir().join("roomnames.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<HashMap<String, String>>(&s).ok())
+        .unwrap_or_default()
+}
+
+/// Store a local room name for `grid_id`.
+pub fn set_room_name(grid_id: &str, name: &str) -> Result<(), String> {
+    let mut m = room_name_overrides();
+    m.insert(grid_id.to_string(), name.to_string());
+    let data = serde_json::to_vec(&m).map_err(|e| e.to_string())?;
+    std::fs::write(map_dir().join("roomnames.json"), data).map_err(|e| e.to_string())
 }
 
 /// Convert a decoded map object into a [`ValetudoMap`]. `pose` is the live robot
@@ -178,6 +197,10 @@ pub fn to_valetudo_map(j: &Value, pose: Option<(f64, f64, f64)>) -> Option<Valet
         }
     }
 
+    // Local rename overrides (the robot's room_name is cloud-only and empty
+    // when running cloud-free), keyed by grid_id. See `set_room_name`.
+    let overrides = room_name_overrides();
+
     // gather pixels in Valetudo pixel coords (cell + origin offset, y-down)
     let mut floor: Vec<i64> = Vec::new();
     let mut segs: BTreeMap<u8, Vec<i64>> = BTreeMap::new();
@@ -211,8 +234,12 @@ pub fn to_valetudo_map(j: &Value, pose: Option<(f64, f64, f64)>) -> Option<Valet
         let rid = room_of.get(&g).copied().unwrap_or(g as i64);
         let mut md = MetaData::new();
         md.insert("segmentId".into(), (g as i64).to_string().into());
-        if let Some(n) = name_of.get(&rid) {
-            md.insert("name".into(), n.clone().into());
+        let name = overrides
+            .get(&(g as i64).to_string())
+            .cloned()
+            .or_else(|| name_of.get(&rid).cloned());
+        if let Some(n) = name {
+            md.insert("name".into(), n.into());
         }
         if let Ok(l) = MapLayer::new(LayerType::Segment, &px, md) {
             layers.push(l);
