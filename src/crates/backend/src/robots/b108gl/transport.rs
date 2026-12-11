@@ -129,6 +129,25 @@ impl Transport {
         .await
     }
 
+    /// Like `set_property` but with a long timeout and a logged reply, for the
+    /// slow map-mutating properties (forbidden zones / virtual walls).
+    pub async fn set_property_slow(
+        &self,
+        siid: i64,
+        piid: i64,
+        value: Value,
+    ) -> Result<Value, String> {
+        let state = self.state.clone();
+        let params = json!([{ "did": "0", "siid": siid, "piid": piid, "value": value }]);
+        let r = tokio::task::spawn_blocking(move || {
+            command_sync(&state, "set_properties", params, Duration::from_secs(25))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        crate::log_info!("[b108gl] set_slow siid{siid}/piid{piid} -> {r:?}");
+        r
+    }
+
     pub async fn action(&self, siid: i64, aiid: i64, args: Value) -> Result<Value, String> {
         let did = self.did().unwrap_or_else(|| "0".into());
         self.command(
