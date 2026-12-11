@@ -111,13 +111,24 @@ impl B108glValetudoRobot {
     /// Live robot pose `(x_mm, y_mm, angle_deg)` from siid7/piid4, if parseable.
     fn pose(&self) -> Option<(f64, f64, f64)> {
         let v = self.transport.prop(7, 4)?;
+        // siid7/piid4 is normally the JSON string `{"position":[x,y,angle]}`
+        // (also seen as a bare array or a plain "x,y,angle" string); x,y are mm.
         let nums: Vec<f64> = match &v {
-            Json::String(s) => s
-                .split([',', ' '])
-                .filter_map(|x| x.trim().parse().ok())
-                .collect(),
             Json::Array(a) => a.iter().filter_map(Json::as_f64).collect(),
-            _ => return None,
+            Json::String(s) => serde_json::from_str::<Json>(s)
+                .ok()
+                .and_then(|o| o.get("position").and_then(|p| p.as_array().cloned()))
+                .map(|a| a.iter().filter_map(Json::as_f64).collect())
+                .unwrap_or_else(|| {
+                    s.split([',', ' ', '[', ']'])
+                        .filter_map(|x| x.trim().parse().ok())
+                        .collect()
+                }),
+            _ => v
+                .get("position")
+                .and_then(Json::as_array)
+                .map(|a| a.iter().filter_map(Json::as_f64).collect())
+                .unwrap_or_default(),
         };
         (nums.len() >= 2).then(|| (nums[0], nums[1], nums.get(2).copied().unwrap_or(0.0)))
     }

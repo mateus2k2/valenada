@@ -228,13 +228,21 @@ pub fn to_valetudo_map(j: &Value, pose: Option<(f64, f64, f64)>) -> Option<Valet
             (f("pile_y") / 10.0).round() as i64,
         ));
     }
-    if let Some((x, y, a)) = pose {
+    // Live robot pose when it is reporting one (while active); otherwise park the
+    // robot marker on the dock, so it is always visible on the map.
+    let robot = pose.or_else(|| {
+        (j.get("have_pile").and_then(Value::as_i64) != Some(0))
+            .then(|| (f("pile_x"), f("pile_y"), f("pile_yaw")))
+    });
+    if let Some((x, y, a)) = robot {
         let mut e = MapEntity::point(
             entity_type::ROBOT_POSITION,
             (x / 10.0).round() as i64,
             (y / 10.0).round() as i64,
         );
-        e.meta_data.insert("angle".into(), (a.round() as i64).into());
+        // The firmware reports heading in milliradians; Valetudo wants degrees.
+        let deg = (a / 1000.0).to_degrees().round() as i64;
+        e.meta_data.insert("angle".into(), deg.rem_euclid(360).into());
         entities.push(e);
     }
 
