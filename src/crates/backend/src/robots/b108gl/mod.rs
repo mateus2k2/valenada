@@ -289,8 +289,7 @@ impl ValetudoRobot for B108glValetudoRobot {
         Some(
             axum::Router::new()
                 .route("/mapup", any(mapup_handler))
-                .route("/api/debug/sensors", get(debug_sensors::sensors_api))
-                .route("/debug/sensors", get(debug_sensors::sensors_page)),
+                .route("/api/v2/robot/debug/sensors", get(debug_sensors::sensors_api)),
         )
     }
 }

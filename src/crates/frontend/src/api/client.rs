@@ -738,3 +738,9 @@ pub async fn fetch_updater_state() -> Result<UpdaterState> {
 pub async fn send_updater_command(command: UpdaterCommand) -> Result<()> {
     put("/updater", &json!({ "action": command.as_str() })).await
 }
+
+// --- debug sensors (b108gl) ---
+
+pub async fn fetch_debug_sensors() -> Result<DebugSensors> {
+    get("/robot/debug/sensors").await
+}
