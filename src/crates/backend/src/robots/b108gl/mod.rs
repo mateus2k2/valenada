@@ -10,8 +10,9 @@ pub mod transport;
 
 use crate::config::Configuration;
 use crate::core::capabilities::{
-    basic_control, consumable_monitoring, locate, manual_control, map_segmentation,
-    preset_selection, simple_toggle, speaker_volume_control, statistics, CapabilityType,
+    basic_control, consumable_monitoring, locate, manual_control, map_segment_edit,
+    map_segment_rename, map_segmentation, preset_selection, simple_toggle,
+    speaker_volume_control, statistics, CapabilityType,
 };
 use crate::core::{ModelDetails, RobotCore, RobotState, ValetudoRobot, PROPERTY_FIRMWARE_VERSION};
 use crate::events::ValetudoEventStore;
@@ -78,6 +79,12 @@ impl B108glValetudoRobot {
         ));
         core.register_capability(map_segmentation::register(
             capabilities::B108glMapSegmentation::new(transport.clone(), core.clone()),
+        ));
+        core.register_capability(map_segment_edit::register(
+            capabilities::B108glMapSegmentEdit::new(transport.clone()),
+        ));
+        core.register_capability(map_segment_rename::register(
+            capabilities::B108glMapSegmentRename::new(),
         ));
         core.register_capability(locate::register(capabilities::B108glLocate::new(
             transport.clone(),
