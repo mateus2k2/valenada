@@ -147,7 +147,7 @@ pub fn ProvisioningPage(on_applied: Callback<()>) -> impl IntoView {
                     <Logo/>
                 </div>
                 <p class="provisioning-intro">
-                    "Please join the robot to your Wi-Fi network to start using Valetudo"
+                    "Please join the robot to your Wi-Fi network to start using Valenada"
                 </p>
                 <hr/>
                 {move || {
@@ -159,7 +159,7 @@ pub fn ProvisioningPage(on_applied: Callback<()>) -> impl IntoView {
                         return view! { <p class="error-text">"No robot information"</p> }.into_any();
                     };
                     let facts = [
-                        ("Valetudo", version.release),
+                        ("Valenada", version.release),
                         ("Manufacturer", robot.manufacturer),
                         ("Model", robot.model_name),
                     ]

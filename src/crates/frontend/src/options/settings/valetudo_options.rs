@@ -431,8 +431,8 @@ pub fn ValetudoOptions() -> impl IntoView {
     view! {
         <PaperContainer>
             <ListMenu
-                primary_header="Valetudo Options"
-                secondary_header="Tunables and actions provided by Valetudo"
+                primary_header="Valenada Options"
+                secondary_header="Tunables and actions provided by Valenada"
             >
                 <ConfigRestoreItem/>
                 <SpacerListMenuItem/>

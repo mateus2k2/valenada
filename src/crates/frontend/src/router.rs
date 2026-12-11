@@ -188,7 +188,7 @@ pub const MENU: &[MenuItem] = &[
     entry("/options/robot", "Robot Options", Icon::Robot),
     sub("/options/robot/system", "System Options", "/options/robot"),
     sub("/options/robot/quirks", "Quirks", "/options/robot"),
-    entry("/options/valetudo", "Valetudo Options", Icon::Valetudo),
+    entry("/options/valetudo", "Valenada Options", Icon::Valetudo),
     sub(
         "/options/valetudo/analytics",
         "Analytics",
@@ -205,7 +205,7 @@ pub const MENU: &[MenuItem] = &[
     ),
     entry("/valetudo/ai", "AI Assistant", Icon::Ai),
     entry("/valetudo/help", "General Help", Icon::Help),
-    entry("/valetudo/about", "About Valetudo", Icon::Info),
+    entry("/valetudo/about", "About Valenada", Icon::Info),
 ];
 
 /// The path inside a location hash: `#/a/b/` becomes `/a/b`, nothing `/`.
@@ -239,7 +239,7 @@ pub fn resolve(path: &str, supported: &[Capability]) -> &'static MenuItem {
     }
 }
 
-/// The browser tab title: "Valetudo - Map Options - Segment Management".
+/// The browser tab title: "Valenada - Map Options - Segment Management".
 pub fn document_title(path: &str) -> String {
     let trail: Vec<&str> = MENU
         .iter()
@@ -248,9 +248,9 @@ pub fn document_title(path: &str) -> String {
         .map(|item| item.title)
         .collect();
     if trail.is_empty() {
-        "Valetudo".to_owned()
+        "Valenada".to_owned()
     } else {
-        format!("Valetudo - {}", trail.join(" - "))
+        format!("Valenada - {}", trail.join(" - "))
     }
 }
 
@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(resolve("/robot/consumables", &[]).title, "Consumables");
         assert_eq!(
             resolve("/options/valetudo/unknown", &[]).title,
-            "Valetudo Options"
+            "Valenada Options"
         );
     }
 
@@ -411,11 +411,11 @@ mod tests {
 
     #[test]
     fn titles() {
-        assert_eq!(document_title("/"), "Valetudo");
-        assert_eq!(document_title("/valetudo/log"), "Valetudo - Log");
+        assert_eq!(document_title("/"), "Valenada");
+        assert_eq!(document_title("/valetudo/log"), "Valenada - Log");
         assert_eq!(
             document_title("/options/map_management/segments"),
-            "Valetudo - Map Options - Segment Management"
+            "Valenada - Map Options - Segment Management"
         );
     }
 
@@ -432,7 +432,7 @@ mod tests {
                 "Options",
                 "Connectivity Options",
                 "Robot Options",
-                "Valetudo Options",
+                "Valenada Options",
                 "Misc",
                 "Timers",
                 "Log",
@@ -440,7 +440,7 @@ mod tests {
                 "System Information",
                 "AI Assistant",
                 "General Help",
-                "About Valetudo"
+                "About Valenada"
             ]
         );
         let some = titles(&[C::ConsumableMonitoring, C::MapReset]);

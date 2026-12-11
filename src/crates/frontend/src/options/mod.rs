@@ -77,7 +77,7 @@ pub fn page(route: &'static str) -> Option<AnyView> {
             "robot/capabilities/SystemRobotOptions.tsx",
         ),
         "/options/robot/quirks" => ("Quirks", "robot/capabilities/Quirks.tsx"),
-        "/options/valetudo" => ("Valetudo Options", "options/ValetudoOptions.tsx"),
+        "/options/valetudo" => ("Valenada Options", "options/ValetudoOptions.tsx"),
         "/options/valetudo/analytics" => ("Analytics", "valetudo/Analytics.tsx"),
         _ => return None,
     };

@@ -61,7 +61,7 @@ pub fn present(event: &ValetudoEvent) -> Presentation {
         }
         event_class::VALETUDO_UPDATED => plain(
             &format!(
-                "Valetudo was successfully updated from '{}' to '{}'.",
+                "Valenada was successfully updated from '{}' to '{}'.",
                 event.previous_version.as_deref().unwrap_or("unknown"),
                 event.new_version.as_deref().unwrap_or("unknown")
             ),
@@ -69,7 +69,7 @@ pub fn present(event: &ValetudoEvent) -> Presentation {
         ),
         event_class::VALETUDO_RUNTIME_ERROR => Presentation {
             text: format!(
-                "Valetudo ran into a problem and reincarnated itself. This should never happen.\n\n{}",
+                "Valenada ran into a problem and reincarnated itself. This should never happen.\n\n{}",
                 match &event.description {
                     Some(description) if !description.is_empty() => description.clone(),
                     _ => format!("Reason: {}", event.reason.as_deref().unwrap_or("undefined")),
@@ -139,7 +139,7 @@ mod tests {
         e.new_version = Some("2026.10.0".into());
         assert_eq!(
             present(&e).text,
-            "Valetudo was successfully updated from 'unknown' to '2026.10.0'."
+            "Valenada was successfully updated from 'unknown' to '2026.10.0'."
         );
         let mut e = event(event_class::VALETUDO_RUNTIME_ERROR);
         e.reason = Some("oom".into());

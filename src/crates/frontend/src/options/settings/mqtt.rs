@@ -593,12 +593,12 @@ fn MqttForm() -> impl IntoView {
             <div class="form-info">
                 <InfoBox>
                     <p class="info-text">
-                        "Valetudo is developed against and tested with the Mosquitto MQTT broker."
+                        "Valenada is developed against and tested with the Mosquitto MQTT broker."
                         <br/>
                         "In an ideal world, any broker would work, but in reality, some only implement subsets of the MQTT spec. "
                         "Thus, if you're experiencing any issues, try Mosquitto."
                         <br/>
-                        "Another common issue are incorrectly configured ACLs. Because the MQTT v3 protocol does not provide feedback on ACL failures, Valetudo cannot report these, meaning that things fail silently."
+                        "Another common issue are incorrectly configured ACLs. Because the MQTT v3 protocol does not provide feedback on ACL failures, Valenada cannot report these, meaning that things fail silently."
                     </p>
                 </InfoBox>
             </div>

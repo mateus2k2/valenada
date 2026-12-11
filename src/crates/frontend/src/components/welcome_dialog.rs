@@ -123,17 +123,17 @@ pub fn WelcomeDialog(open: Signal<bool>, hide: Callback<()>) -> impl IntoView {
     let dismiss = move |_| {
         store.run_command(
             dismissing,
-            "Valetudo",
+            "Valenada",
             client::send_dismiss_welcome_dialog_action(),
             move |()| store.valetudo_information.refetch(),
         );
     };
 
     view! {
-        <Dialog open=open title="Welcome to Valetudo">
+        <Dialog open=open title="Welcome to Valenada">
             <div class="dialog-content">
                 <p>
-                    "It looks like it might be the first time that you're using Valetudo on this robot."
+                    "It looks like it might be the first time that you're using Valenada on this robot."
                 </p>
                 <p>
                     "The first step is usually to let the robot create a new map of your home. "

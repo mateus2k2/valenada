@@ -27,7 +27,7 @@ pub fn ConnectivityOptions() -> impl IntoView {
         <PaperContainer>
             <ListMenu
                 primary_header="Connectivity Options"
-                secondary_header="Configure how Valetudo and your robot communicate with the outside world"
+                secondary_header="Configure how Valenada and your robot communicate with the outside world"
             >
                 {wifi
                     .then(|| {
@@ -44,7 +44,7 @@ pub fn ConnectivityOptions() -> impl IntoView {
                 <LinkListMenuItem
                     url="/options/connectivity/mqtt"
                     primary_label="MQTT Connectivity"
-                    secondary_label="Connect Valetudo to your MQTT Broker"
+                    secondary_label="Connect Valenada to your MQTT Broker"
                     icon=Icon::Server
                 />
                 <LinkListMenuItem
@@ -62,7 +62,7 @@ pub fn ConnectivityOptions() -> impl IntoView {
                 <LinkListMenuItem
                     url="/options/connectivity/auth"
                     primary_label="Auth Settings"
-                    secondary_label="Restrict access to Valetudo"
+                    secondary_label="Restrict access to Valenada"
                     icon=Icon::Key
                 />
             </ListMenu>
@@ -137,11 +137,11 @@ pub fn AuthSettingsPage() -> impl IntoView {
                 <div class="form-info">
                     <InfoBox>
                         <p class="info-text">
-                            "Valetudo will by default try to block access from public-routable IP addresses for your safety and convenience."
+                            "Valenada will by default try to block access from public-routable IP addresses for your safety and convenience."
                             <br/>
-                            "If you want to allow external access to your Valetudo instance, consider using a VPN such as WireGuard or OpenVPN to ensure the safety of your network."
+                            "If you want to allow external access to your Valenada instance, consider using a VPN such as WireGuard or OpenVPN to ensure the safety of your network."
                             <br/> <br/>
-                            "If you don't want to use a VPN, usage of a reverse proxy in front of Valetudo and all of your other IoT and network services (e.g. Home Assistant, Jellyfin) is strongly recommended. "
+                            "If you don't want to use a VPN, usage of a reverse proxy in front of Valenada and all of your other IoT and network services (e.g. Home Assistant, Jellyfin) is strongly recommended. "
                             "A proper Webserver (e.g. nginx, Apache) is engineered and hardened to be public-facing. "
                             "Additionally, a setup like that provides you with central access logs and the ability to implement a central auth."
                         </p>
@@ -218,14 +218,14 @@ pub fn NetworkAdvertisementSettingsPage() -> impl IntoView {
                 <div class="form-info">
                     <InfoBox>
                         <p class="info-text">
-                            "To allow quick autodiscovery by the companion apps, Valetudo advertises its presence on your local network using mDNS/Bonjour and SSDP/UPnP. "
+                            "To allow quick autodiscovery by the companion apps, Valenada advertises its presence on your local network using mDNS/Bonjour and SSDP/UPnP. "
                             "It is not recommended to disable this feature, as it will break those companion apps."
                             <br/> <br/>
                             "One common pitfall of these \"it just works\" technologies is that they're incredibly hard to debug the moment they don't anymore. "
                             "They're using Multicast broadcasts, which, by-default, cannot traverse subnet boundaries. "
                             "It is also a networking feature obscure enough to still sometimes be broken by bad Wi-Fi driver or OS updates, misconfiguration or just broken hardware in general."
                             <br/>
-                            "They are, however, optional, as you just need to know the IP of the robot to talk with Valetudo. "
+                            "They are, however, optional, as you just need to know the IP of the robot to talk with Valenada. "
                             "You can get that from your router's webinterface and then e.g., create a browser bookmark for it."
                         </p>
                     </InfoBox>
@@ -403,7 +403,7 @@ pub fn NTPConnectivityPage() -> impl IntoView {
                 <div class="form-info">
                     <InfoBox>
                         <p class="info-text">
-                            "Valetudo needs a synchronized clock for timers to work and the log timestamps to make sense. "
+                            "Valenada needs a synchronized clock for timers to work and the log timestamps to make sense. "
                             "Additionally, anything using TLS (e.g. the inbuilt Updater) also requires the correct current time to work."
                         </p>
                     </InfoBox>
@@ -531,7 +531,7 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                             <div class="form-info">
                                 <InfoBox>
                                     <p class="info-text">
-                                        "To connect your robot to a different Wi-Fi network, you need to do a Wi-Fi reset and then configure the new one using Valetudo. "
+                                        "To connect your robot to a different Wi-Fi network, you need to do a Wi-Fi reset and then configure the new one using Valenada. "
                                         "For most Xiaomi-ecosystem-style robots, this means pressing and holding the two outer buttons (usually \"Home\" and \"Spot Clean\" or \"Home\" and \"Power\" if there are just two) until the robot talks to you."
                                         <br/> <br/>
                                         "Some supported robots may have dedicated connectivity buttons you need to press and hold. "
