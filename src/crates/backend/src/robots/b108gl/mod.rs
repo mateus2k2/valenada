@@ -49,8 +49,14 @@ impl B108glValetudoRobot {
         config: Arc<Configuration>,
         events: Arc<ValetudoEventStore>,
     ) -> Arc<dyn ValetudoRobot> {
+        // Read our own web-server port before `config` is moved; the transport
+        // hands it to the app as the `/mapup` upload URL.
+        let http_port = config
+            .get_path(&["webserver", "port"])
+            .as_u64()
+            .unwrap_or(8080) as u16;
         let core = RobotCore::new(config, events, &model_details());
-        let transport = Transport::new();
+        let transport = Transport::new(http_port);
 
         core.register_capability(basic_control::register(
             capabilities::B108glBasicControl::new(transport.clone()),
@@ -253,4 +259,45 @@ impl ValetudoRobot for B108glValetudoRobot {
         self.core.emit_state_attributes_updated();
         Ok(self.core.state())
     }
+
+    /// Serve `/mapup`: the app uploads the processed map object here during a
+    /// clean (we point it here from the `_sync` cloud emulation in [`transport`]).
+    fn extra_routes(&self) -> Option<axum::Router> {
+        Some(axum::Router::new().route("/mapup", axum::routing::any(mapup_handler)))
+    }
+}
+
+/// Saves the uploaded map object to `mapobj_<suffix>[_<index>].bin` so the next
+/// poll's `refresh_map` renders it. Must answer exactly `200` (the app's
+/// uploader treats anything else as failure).
+async fn mapup_handler(
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+    body: axum::body::Bytes,
+) -> axum::http::StatusCode {
+    let q = query.unwrap_or_default();
+    let (mut suffix, mut index) = ("bin".to_string(), String::new());
+    for kv in q.split('&') {
+        let mut it = kv.splitn(2, '=');
+        match (it.next(), it.next()) {
+            (Some("suffix"), Some(v)) => suffix = v.to_string(),
+            (Some("index"), Some(v)) => index = v.to_string(),
+            _ => {}
+        }
+    }
+    let tag = if index.is_empty() {
+        suffix
+    } else {
+        format!("{suffix}_{index}")
+    }
+    .replace('/', "_");
+    let dest = map::map_dir().join(format!("mapobj_{tag}.bin"));
+    match std::fs::write(&dest, &body) {
+        Ok(()) => crate::log_info!(
+            "[b108gl] /mapup saved {} bytes -> {}",
+            body.len(),
+            dest.display()
+        ),
+        Err(e) => crate::log_warn!("[b108gl] /mapup write failed: {e}"),
+    }
+    axum::http::StatusCode::OK
 }

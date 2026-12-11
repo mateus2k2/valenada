@@ -39,6 +39,8 @@ struct Shared {
     control_peer: Option<String>,
     next_id: i64,
     pending: HashMap<i64, mpsc::Sender<Value>>,
+    /// Our own web-server port, used to hand the app a `/mapup` upload URL.
+    http_port: u16,
 }
 
 type State = Arc<Mutex<Shared>>;
@@ -50,7 +52,7 @@ pub struct Transport {
 }
 
 impl Transport {
-    pub fn new() -> Self {
+    pub fn new(http_port: u16) -> Self {
         Self {
             state: Arc::new(Mutex::new(Shared {
                 props: HashMap::new(),
@@ -60,6 +62,7 @@ impl Transport {
                 control_peer: None,
                 next_id: 1,
                 pending: HashMap::new(),
+                http_port,
             })),
         }
     }
@@ -138,7 +141,7 @@ impl Transport {
 
 impl Default for Transport {
     fn default() -> Self {
-        Self::new()
+        Self::new(8080)
     }
 }
 
@@ -340,13 +343,65 @@ fn route(
             mark_control(sock, peer, is_control, state);
         }
         // Cloud-object (FDS) sync. Reply fast so MiCloudTcp never busy-waits
-        // (the anti-stall that keeps cleaning from quitting). Map capture TODO.
+        // (the anti-stall that keeps cleaning from quitting). For the map-upload
+        // calls we hand the app OUR OWN url so the processed map (rooms + grid, the
+        // app-quality data) is PUT to us and captured at `/mapup`; everything else
+        // gets a fast error. Response shape mirrors Valetudo's cloud emulation and
+        // libsweep's parser (each element needs url+obj_name+expires_time, no
+        // null-check; urls[] length == #indexes, same order, echoed id).
         m if m.starts_with("_sync.") => {
             if let Some(r) = r {
-                write_obj(
-                    w,
-                    &format!(r#"{{"id":{r},"error":{{"code":-1,"message":"local: no cloud"}}}}"#),
-                );
+                if m.contains("gen_tmp_url")
+                    || m.contains("presigned_url")
+                    || m.contains("batch_gen_room_up_url")
+                {
+                    let exp = epoch() + 900;
+                    let params = v.get("params");
+                    let key = params
+                        .and_then(|p| p.get("suffix"))
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("urls")
+                        .to_string();
+                    let port = state.lock().unwrap().http_port;
+                    let base =
+                        format!("http://127.0.0.1:{port}/mapup?ts={exp}&suffix={key}&Expires={exp}");
+                    let idxs = || -> Vec<i64> {
+                        params
+                            .and_then(|p| p.get("indexes"))
+                            .and_then(|x| x.as_array())
+                            .map(|a| a.iter().filter_map(|e| e.as_i64()).collect())
+                            .unwrap_or_else(|| vec![0, 1])
+                    };
+                    let body = if m.contains("batch_gen_room_up_url") {
+                        let items: Vec<String> = idxs()
+                            .iter()
+                            .map(|i| format!(r#""{base}&index={i}&method={m}""#))
+                            .collect();
+                        format!(r#"{{"id":{r},"result":[{}]}}"#, items.join(","))
+                    } else if m.contains("presigned") {
+                        let inner = format!(
+                            r#"{{"url":"{base}&method={m}","ok":true,"expires_time":{exp},"obj_name":"mo{exp}","method":"PUT","pwd":"helloworld"}}"#
+                        );
+                        format!(r#"{{"id":{r},"result":{{"ok":true,"{key}":{inner}}}}}"#)
+                    } else {
+                        let items: Vec<String> = idxs()
+                            .iter()
+                            .map(|i| format!(
+                                r#"{{"url":"{base}&index={i}&method={m}","obj_name":"mo{exp}/{i}","method":"PUT","expires_time":{exp}}}"#
+                            ))
+                            .collect();
+                        format!(
+                            r#"{{"id":{r},"result":{{"ok":true,"{key}":[{}]}}}}"#,
+                            items.join(",")
+                        )
+                    };
+                    write_obj(w, &body);
+                } else {
+                    write_obj(
+                        w,
+                        &format!(r#"{{"id":{r},"error":{{"code":-1,"message":"local: no cloud"}}}}"#),
+                    );
+                }
             }
         }
         // Never leave an id-bearing request unanswered (would stall MiCloudTcp).
