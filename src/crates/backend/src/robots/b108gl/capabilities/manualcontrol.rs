@@ -1,21 +1,29 @@
 //! Manual (remote) control for the S20+ — MIOT service 6: enter=aiid2,
-//! exit=aiid14, up/down/left/right = aiid9/12/10/11. "Active" = status 7
-//! (remote) at siid2/piid1.
+//! exit=aiid14, up/down/left/right = aiid9/12/10/11.
+//!
+//! The robot does NOT report remote mode in its status (siid2/piid1 stays
+//! `docked` while you drive from the dock), so "active" is tracked locally from
+//! our own enter/exit calls instead of read back.
 
 use crate::core::capabilities::manual_control::ManualControlCapability;
 use crate::core::capabilities::{CapResult, CapabilityError};
 use crate::robots::b108gl::transport::Transport;
 use serde_json::json;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use valetudo_types::core::ManualControlMovementCommand as Cmd;
 
 pub struct B108glManualControl {
     transport: Transport,
+    active: AtomicBool,
 }
 
 impl B108glManualControl {
     pub fn new(transport: Transport) -> Arc<Self> {
-        Arc::new(Self { transport })
+        Arc::new(Self {
+            transport,
+            active: AtomicBool::new(false),
+        })
     }
 }
 
@@ -35,6 +43,7 @@ impl ManualControlCapability for B108glManualControl {
             .action(6, 2, json!([]))
             .await
             .map_err(CapabilityError::msg)?;
+        self.active.store(true, Ordering::Relaxed);
         Ok(())
     }
 
@@ -43,15 +52,12 @@ impl ManualControlCapability for B108glManualControl {
             .action(6, 14, json!([]))
             .await
             .map_err(CapabilityError::msg)?;
+        self.active.store(false, Ordering::Relaxed);
         Ok(())
     }
 
     async fn manual_control_active(&self) -> CapResult<bool> {
-        self.transport
-            .get_properties(&[(2, 1)])
-            .await
-            .map_err(CapabilityError::msg)?;
-        Ok(self.transport.prop_i64(2, 1) == Some(7))
+        Ok(self.active.load(Ordering::Relaxed))
     }
 
     async fn manual_control(&self, command: Cmd) -> CapResult {
