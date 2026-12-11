@@ -4,8 +4,10 @@
 //! from-scratch robot implementation for this model; the hard reverse-engineering
 //! (loopback protocol, MIOT siid/piid/aiid map, root) is documented in the repo.
 
+pub mod camera;
 pub mod capabilities;
 pub mod debug_sensors;
+pub mod jpeg;
 pub mod map;
 pub mod transport;
 
@@ -289,7 +291,9 @@ impl ValetudoRobot for B108glValetudoRobot {
         Some(
             axum::Router::new()
                 .route("/mapup", any(mapup_handler))
-                .route("/api/v2/robot/debug/sensors", get(debug_sensors::sensors_api)),
+                .route("/api/v2/robot/debug/sensors", get(debug_sensors::sensors_api))
+                .route("/api/v2/robot/camera/frame", get(camera_frame))
+                .route("/api/v2/robot/camera/stream", get(camera_stream)),
         )
     }
 }
@@ -327,4 +331,92 @@ async fn mapup_handler(
         Err(e) => crate::log_warn!("[b108gl] /mapup write failed: {e}"),
     }
     axum::http::StatusCode::OK
+}
+
+/// One grayscale JPEG snapshot from a camera. `?cam=0|1&q=10..95&g=20..200&scale=1..4`.
+/// Only produces a clean frame while the robot is navigating (cameras parked
+/// when docked).
+async fn camera_frame(axum::extract::RawQuery(query): axum::extract::RawQuery) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let (mut cam, mut quality, mut gamma, mut scale) = (1u8, 70u8, 100u8, 1u8);
+    for kv in query.unwrap_or_default().split('&') {
+        let mut it = kv.splitn(2, '=');
+        match (it.next(), it.next().and_then(|v| v.parse::<i64>().ok())) {
+            (Some("cam"), Some(v)) => cam = v.clamp(0, 1) as u8,
+            (Some("q"), Some(v)) => quality = v.clamp(10, 95) as u8,
+            (Some("g"), Some(v)) => gamma = v.clamp(20, 200) as u8,
+            (Some("scale"), Some(v)) => scale = v.clamp(1, 4) as u8,
+            _ => {}
+        }
+    }
+    match tokio::task::spawn_blocking(move || camera::snapshot(cam, quality, true, scale, gamma)).await {
+        Ok(Ok(jpg)) => (
+            [
+                (axum::http::header::CONTENT_TYPE, "image/jpeg"),
+                (axum::http::header::CACHE_CONTROL, "no-store"),
+            ],
+            jpg,
+        )
+            .into_response(),
+        Ok(Err(e)) => {
+            (axum::http::StatusCode::SERVICE_UNAVAILABLE, format!("camera error: {e}")).into_response()
+        }
+        Err(e) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+/// MJPEG stream (`multipart/x-mixed-replace`) — renders directly in an `<img>`.
+/// `?cam=0|1&q=10..95&fps=1..20&g=20..200&scale=1..4`. A blocking thread
+/// captures frames and feeds a channel; it stops when the client disconnects.
+async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let (mut cam, mut quality, mut gamma, mut scale, mut fps) = (1u8, 60u8, 100u8, 1u8, 7u64);
+    for kv in query.unwrap_or_default().split('&') {
+        let mut it = kv.splitn(2, '=');
+        match (it.next(), it.next().and_then(|v| v.parse::<i64>().ok())) {
+            (Some("cam"), Some(v)) => cam = v.clamp(0, 1) as u8,
+            (Some("q"), Some(v)) => quality = v.clamp(10, 95) as u8,
+            (Some("g"), Some(v)) => gamma = v.clamp(20, 200) as u8,
+            (Some("scale"), Some(v)) => scale = v.clamp(1, 4) as u8,
+            (Some("fps"), Some(v)) => fps = v.clamp(1, 20) as u64,
+            _ => {}
+        }
+    }
+    let Some(c) = camera::cam(cam) else {
+        return axum::http::StatusCode::NOT_FOUND.into_response();
+    };
+
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<axum::body::Bytes, std::convert::Infallible>>(2);
+    std::thread::spawn(move || {
+        let Ok(mut f) = camera::open_mem() else { return };
+        let mut tk = camera::Tracker::new();
+        let interval = std::time::Duration::from_millis(1000 / fps);
+        loop {
+            if let Ok(jpg) =
+                camera::grab_jpeg_stream(&mut f, &c, cam, quality, true, scale, gamma, &mut tk)
+            {
+                let mut chunk = format!(
+                    "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
+                    jpg.len()
+                )
+                .into_bytes();
+                chunk.extend_from_slice(&jpg);
+                chunk.extend_from_slice(b"\r\n");
+                if tx.blocking_send(Ok(axum::body::Bytes::from(chunk))).is_err() {
+                    break; // client disconnected
+                }
+            }
+            std::thread::sleep(interval);
+        }
+    });
+
+    let body = axum::body::Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx));
+    axum::response::Response::builder()
+        .header(
+            axum::http::header::CONTENT_TYPE,
+            "multipart/x-mixed-replace; boundary=frame",
+        )
+        .header(axum::http::header::CACHE_CONTROL, "no-store")
+        .body(body)
+        .unwrap()
 }
