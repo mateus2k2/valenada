@@ -11,7 +11,6 @@ memory/
 # ===== third-party clones / working copies =====
 # .tmp/ holds relocated clones (rea-workspace, ...); the rest were locked in place
 .tmp/
-Valetudo/
 rea/
 home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/
 xiaomi-cloud-tokens-extractor/

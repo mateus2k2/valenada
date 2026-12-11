@@ -1,0 +1,436 @@
+//! The dialog for adding and editing a timer
+//! (`valetudo/timers/TimerEditDialog.tsx`, `ActionControls.tsx`,
+//! `PreActionControls.tsx`).
+//!
+//! Differences to the original: the weekdays are toggle buttons at every
+//! screen width (the original switches to checkboxes on narrow screens,
+//! which also allow deselecting every day), and the UTC time shown below the
+//! time input is computed with the same offset that is used when saving.
+
+use super::timer_logic::{
+    action_label, add_segment, convert_timer, custom_order, is_valid_action, iteration_label,
+    iterations, label_from_input, parse_time_input, pre_action_label, pre_action_value,
+    remove_segment, segment_ids, segment_label, set_custom_order, set_iterations, set_pre_action,
+    time_label, toggle_weekday, MAX_LABEL_LENGTH, WEEKDAYS,
+};
+use super::timers::timezone_offset;
+use crate::api::client;
+use crate::api::store::Query;
+use crate::api::types::{
+    Capability, Timer, TimerProperties, ValetudoTimerActionType, ValetudoTimerPreActionType,
+};
+use crate::components::{IconView, Spinner};
+use crate::home::logic::{preset_friendly_name, selectable_presets};
+use crate::icons::Icon;
+use leptos::prelude::*;
+use valetudo_types::JsonMap;
+
+/// The browser's time zone name, e.g. "Europe/Berlin".
+fn browser_time_zone() -> String {
+    let options = js_sys::Intl::DateTimeFormat::new(&js_sys::Array::new(), &js_sys::Object::new())
+        .resolved_options();
+    js_sys::Reflect::get(&options, &"timeZone".into())
+        .ok()
+        .and_then(|zone| zone.as_string())
+        .unwrap_or_else(|| "local time".to_owned())
+}
+
+fn pre_action_capability(pre_action: ValetudoTimerPreActionType) -> Capability {
+    match pre_action {
+        ValetudoTimerPreActionType::FanSpeedControl => Capability::FanSpeedControl,
+        ValetudoTimerPreActionType::WaterUsageControl => Capability::WaterUsageControl,
+        ValetudoTimerPreActionType::OperationModeControl => Capability::OperationModeControl,
+    }
+}
+
+/// A divider with a section name on it.
+#[component]
+fn Section(title: &'static str) -> impl IntoView {
+    view! { <div class="timer-section">{title}</div> }
+}
+
+/// "Set Fan to [preset]": a checkbox and the preset to select before the
+/// timer's action runs.
+#[component]
+fn PreActionControl(
+    pre_action: ValetudoTimerPreActionType,
+    edit: RwSignal<Timer>,
+) -> impl IntoView {
+    let capability = pre_action_capability(pre_action);
+    let existing = edit.with_untracked(|timer| pre_action_value(timer, pre_action));
+    let enabled = RwSignal::new(existing.is_some());
+    let selected = RwSignal::new(existing.unwrap_or_default());
+    let presets = Query::new(move || client::fetch_preset_selections(capability));
+    let available = Memo::new(move |_| {
+        presets
+            .with(|presets| presets.map(|presets| selectable_presets(presets)))
+            .unwrap_or_default()
+    });
+    let apply = move || {
+        edit.update(|timer| {
+            set_pre_action(
+                timer,
+                pre_action,
+                enabled.get_untracked(),
+                &selected.get_untracked(),
+                &available.get_untracked(),
+            );
+        });
+    };
+
+    view! {
+        {move || {
+            if presets.is_pending() {
+                return view! { <div class="timer-pre-action"><Spinner/></div> }.into_any();
+            }
+            if presets.is_error() {
+                return view! {
+                    <p class="error-text">"Error loading " {capability.as_str()}</p>
+                }
+                    .into_any();
+            }
+            view! {
+                <div class="timer-pre-action">
+                    <label class="checkbox">
+                        <input
+                            type="checkbox"
+                            prop:checked=move || enabled.get()
+                            on:change=move |ev| {
+                                enabled.set(event_target_checked(&ev));
+                                apply();
+                            }
+                        />
+                        <span>{pre_action_label(pre_action)}</span>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">"Preset"</span>
+                        <select
+                            class="select"
+                            on:change=move |ev| {
+                                selected.set(event_target_value(&ev));
+                                apply();
+                            }
+                        >
+                            // Nothing is selected until the user picks a preset.
+                            <option value="" selected=move || selected.with(String::is_empty) hidden=true></option>
+                            {available
+                                .get()
+                                .into_iter()
+                                .map(|preset| {
+                                    let is_selected = selected.with_untracked(|s| *s == preset);
+                                    view! {
+                                        <option value=preset.clone() selected=is_selected>
+                                            {preset_friendly_name(&preset).to_owned()}
+                                        </option>
+                                    }
+                                })
+                                .collect_view()}
+                        </select>
+                    </label>
+                </div>
+            }
+                .into_any()
+        }}
+    }
+}
+
+/// The parameters of a segment cleanup: iterations, order and the segments.
+#[component]
+fn SegmentCleanupControls(edit: RwSignal<Timer>) -> impl IntoView {
+    let properties = Query::new(client::fetch_map_segmentation_properties);
+    let segments = Query::new(client::fetch_segments);
+    let params = Memo::new(move |_| edit.with(|timer| timer.action.params.clone()));
+    let update = move |change: &dyn Fn(&mut JsonMap<String, valetudo_types::Json>)| {
+        edit.update(|timer| change(&mut timer.action.params));
+    };
+
+    view! {
+        {move || {
+            if properties.is_pending() || segments.is_pending() {
+                return view! { <Spinner/> }.into_any();
+            }
+            let (Some(properties), Some(segments)) = (properties.data(), segments.data()) else {
+                return view! {
+                    <p class="error-text">"Error loading " {Capability::MapSegmentation.as_str()}</p>
+                }
+                    .into_any();
+            };
+            let params = params.get();
+            let selected_ids = segment_ids(&params);
+            let iteration_count = iterations(&params);
+            let range = properties.iteration_count;
+            let available: Vec<_> = segments
+                .iter()
+                .filter(|segment| !selected_ids.contains(&segment.id))
+                .map(|segment| (segment.id.clone(), segment_label(&segments, &segment.id)))
+                .collect();
+            let selected: Vec<_> = selected_ids
+                .iter()
+                .map(|id| (id.clone(), segment_label(&segments, id)))
+                .collect();
+
+            view! {
+                <label class="field timer-iterations">
+                    <span class="field-label">"Iterations"</span>
+                    <select
+                        class="select"
+                        on:change=move |ev| {
+                            if let Ok(count) = event_target_value(&ev).parse::<u64>() {
+                                update(&|params| set_iterations(params, count));
+                            }
+                        }
+                    >
+                        {(u64::from(range.min)..=u64::from(range.max))
+                            .map(|count| {
+                                view! {
+                                    <option value=count.to_string() selected=count == iteration_count>
+                                        {iteration_label(count)}
+                                    </option>
+                                }
+                            })
+                            .collect_view()}
+                    </select>
+                </label>
+                {properties
+                    .custom_order_support
+                    .then(|| {
+                        view! {
+                            <label class="checkbox">
+                                <input
+                                    type="checkbox"
+                                    checked=custom_order(&params)
+                                    on:change=move |ev| {
+                                        let checked = event_target_checked(&ev);
+                                        update(&|params| set_custom_order(params, checked));
+                                    }
+                                />
+                                <span>"Use custom order"</span>
+                            </label>
+                        }
+                    })}
+                <div class="timer-segments">
+                    <span class="timer-segments-header">"Available segments"</span>
+                    {available
+                        .into_iter()
+                        .map(|(id, label)| {
+                            view! {
+                                <div class="timer-segment">
+                                    <span>{label}</span>
+                                    <button
+                                        class="icon-button"
+                                        aria-label="add"
+                                        title="Add"
+                                        on:click=move |_| update(&|params| add_segment(params, &id))
+                                    >
+                                        <IconView icon=Icon::Plus/>
+                                    </button>
+                                </div>
+                            }
+                        })
+                        .collect_view()}
+                </div>
+                <div class="timer-segments">
+                    <span class="timer-segments-header">"Selected segments"</span>
+                    {selected
+                        .into_iter()
+                        .map(|(id, label)| {
+                            view! {
+                                <div class="timer-segment">
+                                    <span>{label}</span>
+                                    <button
+                                        class="icon-button"
+                                        aria-label="remove"
+                                        title="Remove"
+                                        on:click=move |_| update(&|params| remove_segment(params, &id))
+                                    >
+                                        <IconView icon=Icon::Minus/>
+                                    </button>
+                                </div>
+                            }
+                        })
+                        .collect_view()}
+                </div>
+            }
+                .into_any()
+        }}
+    }
+}
+
+/// The dialog. `timer_in_local_time` has an empty id for a new timer; the
+/// timer handed to `on_save` is in local time as well.
+#[component]
+pub fn TimerEditDialog(
+    timer_in_local_time: Timer,
+    properties: TimerProperties,
+    on_save: Callback<Timer>,
+    on_cancel: Callback<()>,
+) -> impl IntoView {
+    let is_new = timer_in_local_time.id.is_empty();
+    let edit = RwSignal::new(timer_in_local_time);
+    let valid = Memo::new(move |_| edit.with(|timer| is_valid_action(&timer.action)));
+    let action_type = Memo::new(move |_| edit.with(|timer| timer.action.type_));
+    let time_zone = browser_time_zone();
+    let utc_time = move || {
+        let utc = edit.with(|timer| convert_timer(timer, timezone_offset()));
+        time_label(utc.hour, utc.minute)
+    };
+    let supported_actions = properties.supported_actions.clone();
+    let supported_pre_actions = properties.supported_pre_actions.clone();
+
+    view! {
+        <div class="dialog-backdrop timer-dialog-backdrop">
+            <div class="dialog timer-dialog" role="dialog" aria-modal="true">
+                <h2 class="dialog-title">{if is_new { "Add timer" } else { "Edit timer" }}</h2>
+                <div class="dialog-content timer-dialog-content">
+                    <Section title="General"/>
+                    <label class="checkbox">
+                        <input
+                            type="checkbox"
+                            prop:checked=move || edit.with(|timer| timer.enabled)
+                            on:change=move |ev| {
+                                let checked = event_target_checked(&ev);
+                                edit.update(|timer| timer.enabled = checked);
+                            }
+                        />
+                        <span>"Enabled"</span>
+                    </label>
+                    <label class="field timer-label">
+                        <span class="field-label">"Custom Label"</span>
+                        <span class="field-control">
+                            <input
+                                class="input"
+                                type="text"
+                                autocomplete="off"
+                                maxlength=MAX_LABEL_LENGTH.to_string()
+                                prop:value=move || {
+                                    edit.with(|timer| timer.label.clone().unwrap_or_default())
+                                }
+                                on:input=move |ev| {
+                                    let label = label_from_input(&event_target_value(&ev));
+                                    edit.update(|timer| timer.label = label);
+                                }
+                            />
+                        </span>
+                    </label>
+
+                    <Section title="Schedule"/>
+                    <div class="timer-weekday-buttons" role="group">
+                        {WEEKDAYS
+                            .iter()
+                            .map(|(label, dow)| {
+                                let dow = *dow;
+                                let is_selected = move || edit.with(|timer| timer.dow.contains(&dow));
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="btn small"
+                                        class:selected=is_selected
+                                        aria-label=*label
+                                        aria-pressed=move || is_selected().to_string()
+                                        on:click=move |_| {
+                                            edit.update(|timer| {
+                                                toggle_weekday(&mut timer.dow, dow);
+                                            });
+                                        }
+                                    >
+                                        {*label}
+                                    </button>
+                                }
+                            })
+                            .collect_view()}
+                    </div>
+                    <label class="field timer-time-input">
+                        <span class="field-label">"Select time (" {time_zone} ")"</span>
+                        <span class="field-control">
+                            <input
+                                class="input"
+                                type="time"
+                                prop:value=move || {
+                                    edit.with(|timer| time_label(timer.hour, timer.minute))
+                                }
+                                on:input=move |ev| {
+                                    if let Some((hour, minute)) = parse_time_input(
+                                        &event_target_value(&ev),
+                                    ) {
+                                        edit.update(|timer| {
+                                            timer.hour = hour;
+                                            timer.minute = minute;
+                                        });
+                                    }
+                                }
+                            />
+                        </span>
+                    </label>
+                    <p class="subtitle secondary-text timer-utc">"UTC: " {utc_time}</p>
+
+                    {(!supported_pre_actions.is_empty())
+                        .then(|| {
+                            view! {
+                                <Section title="Pre-Actions"/>
+                                {supported_pre_actions
+                                    .iter()
+                                    .map(|pre_action| {
+                                        view! { <PreActionControl pre_action=*pre_action edit=edit/> }
+                                    })
+                                    .collect_view()}
+                            }
+                        })}
+
+                    <Section title="Action"/>
+                    <label class="field timer-action-select">
+                        <span class="field-label">"Action"</span>
+                        <select
+                            class="select"
+                            on:change=move |ev| {
+                                if let Some(new_type) = ValetudoTimerActionType::parse(
+                                    &event_target_value(&ev),
+                                ) {
+                                    edit.update(|timer| {
+                                        timer.action.type_ = new_type;
+                                        timer.action.params = JsonMap::new();
+                                    });
+                                }
+                            }
+                        >
+                            {supported_actions
+                                .iter()
+                                .map(|action| {
+                                    let action = *action;
+                                    view! {
+                                        <option
+                                            value=action.as_str()
+                                            selected=move || action_type.get() == action
+                                        >
+                                            {action_label(action)}
+                                        </option>
+                                    }
+                                })
+                                .collect_view()}
+                        </select>
+                    </label>
+                    <div class="timer-action-controls">
+                        {move || match action_type.get() {
+                            // A full cleanup has no parameters.
+                            ValetudoTimerActionType::FullCleanup => ().into_any(),
+                            ValetudoTimerActionType::SegmentCleanup => {
+                                view! { <SegmentCleanupControls edit=edit/> }.into_any()
+                            }
+                        }}
+                    </div>
+                </div>
+                <div class="dialog-actions">
+                    <button class="btn text" on:click=move |_| on_cancel.run(())>
+                        "Cancel"
+                    </button>
+                    <button
+                        class="btn text"
+                        disabled=move || !valid.get()
+                        on:click=move |_| on_save.run(edit.get_untracked())
+                    >
+                        "Save"
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+}
