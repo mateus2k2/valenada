@@ -1517,3 +1517,60 @@ mod tests {
         assert_eq!(BasicControlCommand::Home.as_str(), "home");
     }
 }
+
+// --- debug sensors (b108gl custom endpoint /api/v2/robot/debug/sensors) ---
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct DebugSensors {
+    pub state: Option<String>,
+    pub cliff: Option<i64>,
+    pub avoid: Option<i64>,
+    pub ir0: Option<i64>,
+    pub ir1: Option<i64>,
+    pub duty: Option<DebugDuty>,
+    pub curr: Option<DebugCurr>,
+    pub bms: Option<DebugBms>,
+    #[serde(default)]
+    pub bump: DebugBump,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct DebugBump {
+    pub last: Option<DebugBumpEvent>,
+    #[serde(default)]
+    pub events: Vec<DebugBumpEvent>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct DebugBumpEvent {
+    pub time: String,
+    pub v: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct DebugDuty {
+    pub lwheel: Option<i64>,
+    pub rwheel: Option<i64>,
+    pub fan: Option<i64>,
+    pub roll: Option<i64>,
+    pub side: Option<i64>,
+    pub pump: Option<i64>,
+    pub lmop: Option<i64>,
+    pub rmop: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct DebugCurr {
+    pub lwheel: Option<i64>,
+    pub rwheel: Option<i64>,
+    pub side: Option<i64>,
+    pub roll: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct DebugBms {
+    pub mv: Option<i64>,
+    pub ma: Option<i64>,
+    pub soc: Option<i64>,
+    pub temp: Option<i64>,
+}

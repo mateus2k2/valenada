@@ -195,6 +195,7 @@ pub const MENU: &[MenuItem] = &[
         "/options/valetudo",
     ),
     header("Misc"),
+    entry("/valetudo/debug_sensors", "Debug Sensors", Icon::Code),
     entry("/valetudo/timers", "Timers", Icon::Timer),
     entry("/valetudo/log", "Log", Icon::Log),
     entry("/valetudo/updater", "Updater", Icon::Updater),
