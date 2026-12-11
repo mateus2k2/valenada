@@ -156,6 +156,21 @@ impl Transport {
         )
         .await
     }
+
+    /// Like `action` but with a long timeout and a logged reply, for slow
+    /// map-mutating actions (room split).
+    pub async fn action_slow(&self, siid: i64, aiid: i64, args: Value) -> Result<Value, String> {
+        let did = self.did().unwrap_or_else(|| "0".into());
+        let state = self.state.clone();
+        let params = json!({ "did": did, "siid": siid, "aiid": aiid, "in": args });
+        let r = tokio::task::spawn_blocking(move || {
+            command_sync(&state, "action", params, Duration::from_secs(25))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        crate::log_info!("[b108gl] action_slow siid{siid}/aiid{aiid} -> {r:?}");
+        r
+    }
 }
 
 impl Default for Transport {

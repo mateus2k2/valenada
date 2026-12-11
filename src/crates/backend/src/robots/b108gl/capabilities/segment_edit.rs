@@ -32,14 +32,27 @@ impl MapSegmentEditCapability for B108glMapSegmentEdit {
         Ok(())
     }
 
+    /// Split a room along the line p_a..p_b (MIOT siid2/aiid11): value =
+    /// {"split_point":[x0,y0,x1,y1],"room_id":N} with flat mm coords.
     async fn split_segment(
         &self,
-        _segment: ValetudoMapSegment,
-        _p_a: Coordinate,
-        _p_b: Coordinate,
+        segment: ValetudoMapSegment,
+        p_a: Coordinate,
+        p_b: Coordinate,
     ) -> CapResult {
-        Err(CapabilityError::msg(
-            "splitting rooms is not supported on this robot yet",
-        ))
+        let mm = |c: f64| (c * 10.0).round() as i64;
+        let value = format!(
+            r#"{{"split_point":[{},{},{},{}],"room_id":{}}}"#,
+            mm(p_a.x),
+            mm(p_a.y),
+            mm(p_b.x),
+            mm(p_b.y),
+            segment.id
+        );
+        self.transport
+            .action_slow(2, 11, json!([{ "piid": 1, "value": value }]))
+            .await
+            .map_err(CapabilityError::msg)?;
+        Ok(())
     }
 }
