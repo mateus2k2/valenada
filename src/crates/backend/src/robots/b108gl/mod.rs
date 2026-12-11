@@ -5,6 +5,7 @@
 //! (loopback protocol, MIOT siid/piid/aiid map, root) is documented in the repo.
 
 pub mod capabilities;
+pub mod debug_sensors;
 pub mod map;
 pub mod transport;
 
@@ -284,7 +285,13 @@ impl ValetudoRobot for B108glValetudoRobot {
     /// Serve `/mapup`: the app uploads the processed map object here during a
     /// clean (we point it here from the `_sync` cloud emulation in [`transport`]).
     fn extra_routes(&self) -> Option<axum::Router> {
-        Some(axum::Router::new().route("/mapup", axum::routing::any(mapup_handler)))
+        use axum::routing::{any, get};
+        Some(
+            axum::Router::new()
+                .route("/mapup", any(mapup_handler))
+                .route("/api/debug/sensors", get(debug_sensors::sensors_api))
+                .route("/debug/sensors", get(debug_sensors::sensors_page)),
+        )
     }
 }
 
