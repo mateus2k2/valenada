@@ -620,9 +620,24 @@ pub fn ManualControl() -> impl IntoView {
         .flatten()
     });
 
+    // The S20+ exposes its two grayscale cameras as an MJPEG stream, which an
+    // <img> renders natively (no MPEG decoder needed, unlike duststreaming).
+    let cam = RwSignal::new(1u8);
+    let cam_src = move || {
+        crate::api::http::url(&format!("/robot/camera/stream?cam={}", cam.get()))
+    };
+    let cam_ratio = move || if cam.get() == 0 { "680 / 380" } else { "800 / 480" };
+
     view! {
         <PaperContainer>
             <div class="manual-control">
+                <div class="camera-frame embedded" style:aspect-ratio=cam_ratio>
+                    <img src=cam_src alt="camera" style="width:100%;height:100%;object-fit:contain"/>
+                </div>
+                <div class="button-group" role="group" aria-label="Camera">
+                    <button class="btn small" class:active=move || cam.get() == 1 on:click=move |_| cam.set(1)>"Side"</button>
+                    <button class="btn small" class:active=move || cam.get() == 0 on:click=move |_| cam.set(0)>"Front"</button>
+                </div>
                 {move || {
                     camera_content
                         .get()
