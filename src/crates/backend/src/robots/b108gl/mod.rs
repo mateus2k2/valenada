@@ -90,6 +90,10 @@ impl B108glValetudoRobot {
             CapabilityType::KeyLock,
             capabilities::B108glKeyLock::new(transport.clone()),
         ));
+        core.register_capability(simple_toggle::register(
+            CapabilityType::CarpetModeControl,
+            capabilities::B108glCarpetMode::new(transport.clone()),
+        ));
 
         Arc::new(Self {
             core,

@@ -1,6 +1,7 @@
 //! Capability implementations for the S20+.
 
 pub mod basic_control;
+pub mod carpet;
 pub mod childlock;
 pub mod consumables;
 pub mod fan;
@@ -13,6 +14,7 @@ pub mod volume;
 pub mod water;
 
 pub use basic_control::B108glBasicControl;
+pub use carpet::B108glCarpetMode;
 pub use childlock::B108glKeyLock;
 pub use consumables::B108glConsumables;
 pub use fan::B108glFanSpeed;
