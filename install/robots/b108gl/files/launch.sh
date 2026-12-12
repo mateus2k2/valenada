@@ -28,6 +28,41 @@ if [ -f /data/rusttest/r8frame.ko ] && ! lsmod | grep -q "^r8frame "; then
     insmod /data/rusttest/r8frame.ko 2>/dev/null && echo "[launch] r8frame hook loaded"
 fi
 
+# Camera sensor boot-probe self-heal. The two GC0406 sensors occasionally lose an
+# i2c-bus race during kernel init (dmesg: "arobot_i2c_wait_for_ ... i2c bus busy
+# status:0x80000" then "gc0406 N-0021 ID_HIGH ... ret:-11"). When that happens the
+# sensor subdev never registers, so /dev/video0|1 are NEVER created, SLAM cannot
+# open/stream the cameras, and there are no camera frames in ANY mode (cleaning
+# included). A LATE recovery does not work: reloading arobot_gc0406 / rebinding
+# arobot-video after boot brings the pipeline up as VYUY and STREAMON fails EINVAL
+# (plus the CMA pool is churned) — only a clean reboot rebuilds it correctly. So
+# if the camera is missing on a fresh boot, reboot once to re-run the race. Guards:
+#  - only within the boot window (uptime < 180s): never reboot on a mid-session
+#    daemon restart, where a reboot would be disruptive;
+#  - a persistent attempt counter capped at 2, reset to 0 on any healthy boot, so a
+#    genuinely dead camera (or two unlucky boots in a row) can never loop the robot.
+CAM_GUARD=/data/rusttest/.cam_heal_count
+# /dev/video0 normally appears ~11s into boot; wait up to ~25s before judging it
+# missing (exits immediately once present, so a healthy boot is not delayed).
+i=0
+while [ ! -e /dev/video0 ] && [ "$i" -lt 25 ]; do sleep 1; i=$((i + 1)); done
+if [ -e /dev/video0 ]; then
+    echo 0 > "$CAM_GUARD" 2>/dev/null
+else
+    UP=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 999)
+    N=$(cat "$CAM_GUARD" 2>/dev/null || echo 0)
+    [ "$N" -ge 0 ] 2>/dev/null || N=0
+    if [ "$UP" -lt 180 ] 2>/dev/null && [ "$N" -lt 2 ]; then
+        echo $((N + 1)) > "$CAM_GUARD" 2>/dev/null
+        echo "[launch] camera sensor probe FAILED at boot (/dev/video0 missing) -> heal-reboot $((N + 1))/2"
+        sync
+        reboot
+        exit 0
+    else
+        echo "[launch] camera /dev/video0 missing (uptime=${UP}s, attempts=$N) -> NOT rebooting (mid-session or retry cap); manual reboot may be needed"
+    fi
+fi
+
 # Idempotency: don't double-launch.
 if pidof valetudo >/dev/null 2>&1; then
     echo "[launch] valetudo already running"
