@@ -31,8 +31,18 @@ fn pkey(siid: i64, piid: i64) -> u64 {
     ((siid as u64) << 16) | (piid as u64 & 0xffff)
 }
 
+/// How long a just-set property is trusted over the poll cache. The robot
+/// takes a moment to reflect a `set_properties` in its `get_properties`
+/// answers; until it does, an in-flight poll reply still carries the OLD value
+/// and would otherwise clobber what the user just chose (the "mode snaps back"
+/// bug). 6 s comfortably covers the apply lag.
+const SET_LATCH_SECS: u64 = 6;
+
 struct Shared {
     props: HashMap<u64, Value>,
+    /// Properties we set recently: key -> (value we set, epoch-secs it expires).
+    /// `prop()` returns this over the poll cache until it expires.
+    set_latch: HashMap<u64, (Value, u64)>,
     did: Option<String>,
     updated: u64,
     control: Option<TcpStream>,
@@ -56,6 +66,7 @@ impl Transport {
         Self {
             state: Arc::new(Mutex::new(Shared {
                 props: HashMap::new(),
+                set_latch: HashMap::new(),
                 did: None,
                 updated: 0,
                 control: None,
@@ -92,14 +103,19 @@ impl Transport {
         self.prop(siid, piid).as_ref().and_then(Value::as_i64)
     }
 
-    /// A cached property value, if present.
+    /// A cached property value, if present. A property we set within the last
+    /// `SET_LATCH_SECS` reports the value we set, shielding it from a stale
+    /// in-flight poll reply that still carries the pre-set value.
     pub fn prop(&self, siid: i64, piid: i64) -> Option<Value> {
-        self.state
-            .lock()
-            .unwrap()
-            .props
-            .get(&pkey(siid, piid))
-            .cloned()
+        let mut st = self.state.lock().unwrap();
+        let key = pkey(siid, piid);
+        if let Some((want, exp)) = st.set_latch.get(&key) {
+            if epoch() < *exp {
+                return Some(want.clone());
+            }
+            st.set_latch.remove(&key);
+        }
+        st.props.get(&key).cloned()
     }
 
     async fn command(&self, method: &'static str, params: Value) -> Result<Value, String> {
@@ -122,11 +138,25 @@ impl Transport {
     }
 
     pub async fn set_property(&self, siid: i64, piid: i64, value: Value) -> Result<Value, String> {
-        self.command(
-            "set_properties",
-            json!([{ "did": "0", "siid": siid, "piid": piid, "value": value }]),
-        )
-        .await
+        let r = self
+            .command(
+                "set_properties",
+                json!([{ "did": "0", "siid": siid, "piid": piid, "value": value.clone() }]),
+            )
+            .await;
+        if r.is_ok() {
+            self.latch_set(siid, piid, value);
+        }
+        r
+    }
+
+    /// Trust a value we just set over the poll cache for a short while.
+    fn latch_set(&self, siid: i64, piid: i64, value: Value) {
+        self.state
+            .lock()
+            .unwrap()
+            .set_latch
+            .insert(pkey(siid, piid), (value, epoch() + SET_LATCH_SECS));
     }
 
     /// Like `set_property` but with a long timeout and a logged reply, for the
@@ -138,13 +168,16 @@ impl Transport {
         value: Value,
     ) -> Result<Value, String> {
         let state = self.state.clone();
-        let params = json!([{ "did": "0", "siid": siid, "piid": piid, "value": value }]);
+        let params = json!([{ "did": "0", "siid": siid, "piid": piid, "value": value.clone() }]);
         let r = tokio::task::spawn_blocking(move || {
             command_sync(&state, "set_properties", params, Duration::from_secs(25))
         })
         .await
         .map_err(|e| e.to_string())?;
         crate::log_info!("[b108gl] set_slow siid{siid}/piid{piid} -> {r:?}");
+        if r.is_ok() {
+            self.latch_set(siid, piid, value);
+        }
         r
     }
 

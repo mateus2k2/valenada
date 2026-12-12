@@ -10,7 +10,7 @@ use crate::core::capabilities::map_segmentation::{
 use crate::core::capabilities::{CapResult, CapabilityError};
 use crate::core::RobotCore;
 use crate::robots::b108gl::transport::Transport;
-use serde_json::json;
+use serde_json::{json, Value as Json};
 use std::sync::Arc;
 use valetudo_types::map::{ValetudoMap, ValetudoMapSegment};
 
@@ -29,6 +29,17 @@ impl B108glMapSegmentation {
 impl MapSegmentationCapability for B108glMapSegmentation {
     fn map(&self) -> Arc<ValetudoMap> {
         self.core.map()
+    }
+
+    /// The robot's room-sweep (siid2/aiid13) cleans the rooms in the order the
+    /// id list is given (`do_sweep_start_room` stores them in sequence), so we
+    /// support a custom cleaning order. Per-room repeat counts are not exposed
+    /// by this action, so iterations stays at 1.
+    fn properties(&self) -> Json {
+        json!({
+            "iterationCount": { "min": 1, "max": 1 },
+            "customOrderSupport": true
+        })
     }
 
     async fn execute_segment_action(

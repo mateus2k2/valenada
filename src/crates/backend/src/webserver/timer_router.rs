@@ -155,18 +155,39 @@ pub fn timer_from_body(id: Option<&str>, body: &Json) -> Result<Json, TimerError
     Ok(Json::Object(timer))
 }
 
-fn timers(app: &AppState) -> Map<String, Json> {
+/// The timers to serve: the robot's own scheduler when it has one, otherwise
+/// the config-backed store.
+async fn timers(app: &AppState) -> Map<String, Json> {
+    if let Some(backend) = app.robot.native_timers() {
+        return backend.list().await.unwrap_or_else(|e| {
+            log_error!("Error reading native timers: {e}");
+            Map::new()
+        });
+    }
     match app.config.get("timers") {
         Json::Object(timers) => timers,
         _ => Map::new(),
     }
 }
 
-/// Stores the timer built from `body` under its id.
-fn store(app: &AppState, id: Option<&str>, body: &Json) -> Response {
+/// Stores the timer built from `body` under its id — into the robot's own
+/// scheduler when it has one, otherwise the config.
+async fn store(app: &AppState, id: Option<&str>, body: &Json) -> Response {
     match timer_from_body(id, body) {
         Ok(timer) => {
-            let mut timers = timers(app);
+            if let Some(backend) = app.robot.native_timers() {
+                return match backend.upsert(&timer).await {
+                    Ok(()) => send_status(StatusCode::OK),
+                    Err(e) => {
+                        log_error!("Error writing native timer: {e}");
+                        send_status(StatusCode::INTERNAL_SERVER_ERROR)
+                    }
+                };
+            }
+            let mut timers = match app.config.get("timers") {
+                Json::Object(timers) => timers,
+                _ => Map::new(),
+            };
             let id = timer
                 .get("id")
                 .and_then(Json::as_str)
@@ -226,7 +247,7 @@ async fn put_timer_action(
     Path(id): Path<String>,
     JsonBody(body): JsonBody,
 ) -> Response {
-    let Some(timer) = timers(&app).get(&id).cloned() else {
+    let Some(timer) = timers(&app).await.get(&id).cloned() else {
         return send_status(StatusCode::NOT_FOUND);
     };
     if body.get("action").and_then(Json::as_str) != Some("execute_now") {
@@ -245,9 +266,9 @@ pub fn router(app: AppState) -> Router {
     Router::new()
         .route(
             "/",
-            get(|State(app): State<AppState>| async move { json(&timers(&app)) }).post(
+            get(|State(app): State<AppState>| async move { json(&timers(&app).await) }).post(
                 |State(app): State<AppState>, JsonBody(body): JsonBody| async move {
-                    store(&app, None, &body)
+                    store(&app, None, &body).await
                 },
             ),
         )
@@ -259,7 +280,7 @@ pub fn router(app: AppState) -> Router {
             "/{id}",
             get(
                 |State(app): State<AppState>, Path(id): Path<String>| async move {
-                    match timers(&app).get(&id) {
+                    match timers(&app).await.get(&id) {
                         Some(timer) => json(timer),
                         None => send_status(StatusCode::NOT_FOUND),
                     }
@@ -267,15 +288,27 @@ pub fn router(app: AppState) -> Router {
             )
             .put(
                 |State(app): State<AppState>, Path(id): Path<String>, JsonBody(body): JsonBody| async move {
-                    if !timers(&app).contains_key(&id) {
+                    if !timers(&app).await.contains_key(&id) {
                         return send_status(StatusCode::NOT_FOUND);
                     }
-                    store(&app, Some(&id), &body)
+                    store(&app, Some(&id), &body).await
                 },
             )
             .delete(
                 |State(app): State<AppState>, Path(id): Path<String>| async move {
-                    let mut timers = timers(&app);
+                    if let Some(backend) = app.robot.native_timers() {
+                        return match backend.delete(&id).await {
+                            Ok(()) => send_status(StatusCode::OK),
+                            Err(e) => {
+                                log_error!("Error deleting native timer: {e}");
+                                send_status(StatusCode::INTERNAL_SERVER_ERROR)
+                            }
+                        };
+                    }
+                    let mut timers = match app.config.get("timers") {
+                        Json::Object(timers) => timers,
+                        _ => Map::new(),
+                    };
                     // Keeps the order of the remaining timers.
                     if timers.shift_remove(&id).is_none() {
                         return send_status(StatusCode::NOT_FOUND);

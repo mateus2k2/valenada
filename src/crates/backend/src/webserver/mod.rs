@@ -190,24 +190,55 @@ fn resolve_static(root: &Path, uri_path: &str) -> Option<PathBuf> {
     Some(out)
 }
 
+/// Builds a static-file response with content-based revalidation: a strong
+/// `ETag` plus `Cache-Control: no-cache`, so a reload is a cheap `304` instead
+/// of re-downloading the (large) asset — correct even though the frontend's
+/// file names carry no content hash.
+fn static_response(content: Vec<u8>, path: &Path, if_none_match: Option<&HeaderValue>) -> Response {
+    let tag = format!("\"{:08x}-{}\"", crc32fast::hash(&content), content.len());
+    // The compression layer may re-tag the body as weak (`W/"…"`); match either.
+    let matches = if_none_match
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|t| t.trim().trim_start_matches("W/") == tag));
+
+    let etag = HeaderValue::from_str(&tag).ok();
+    let no_cache = HeaderValue::from_static("no-cache");
+    if matches {
+        let mut res = Response::new(axum::body::Body::empty());
+        *res.status_mut() = StatusCode::NOT_MODIFIED;
+        if let Some(etag) = etag {
+            res.headers_mut().insert(header::ETAG, etag);
+        }
+        res.headers_mut().insert(header::CACHE_CONTROL, no_cache);
+        return res;
+    }
+    let mut res = Response::new(content.into());
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(content_type(path)),
+    );
+    if let Some(etag) = etag {
+        h.insert(header::ETAG, etag);
+    }
+    h.insert(header::CACHE_CONTROL, no_cache);
+    res
+}
+
 /// Serves the frontend from `VALETUDO_FRONTEND_PATH`; anything else is a 404.
 async fn static_or_not_found(req: Request) -> Response {
     if req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD {
+        let inm = req.headers().get(header::IF_NONE_MATCH).cloned();
         if let Ok(root) = std::env::var(tools::env::FRONTEND_PATH) {
             if let Some(mut path) = resolve_static(Path::new(&root), req.uri().path()) {
                 if path.is_dir() {
                     path.push("index.html");
                 }
                 if let Ok(bytes) = tokio::fs::read(&path).await {
-                    let mut res = Response::new(bytes.into());
-                    res.headers_mut().insert(
-                        header::CONTENT_TYPE,
-                        HeaderValue::from_static(content_type(&path)),
-                    );
-                    return res;
+                    return static_response(bytes, &path, inm.as_ref());
                 }
             }
-        } else if let Some(res) = embedded_frontend(req.uri().path()) {
+        } else if let Some(res) = embedded_frontend(req.uri().path(), inm.as_ref()) {
             return res;
         }
     }
@@ -220,7 +251,7 @@ static FRONTEND: include_dir::Dir<'static> =
 
 /// A file of the frontend compiled into the binary; `/` is `index.html`.
 #[cfg(feature = "embedded-frontend")]
-fn embedded_frontend(uri_path: &str) -> Option<Response> {
+fn embedded_frontend(uri_path: &str, if_none_match: Option<&HeaderValue>) -> Option<Response> {
     let relative = uri_path.trim_start_matches('/');
     let relative = if relative.is_empty() {
         "index.html"
@@ -228,16 +259,15 @@ fn embedded_frontend(uri_path: &str) -> Option<Response> {
         relative
     };
     let file = FRONTEND.get_file(relative)?;
-    let mut res = Response::new(file.contents().into());
-    res.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static(content_type(Path::new(relative))),
-    );
-    Some(res)
+    Some(static_response(
+        file.contents().to_vec(),
+        Path::new(relative),
+        if_none_match,
+    ))
 }
 
 #[cfg(not(feature = "embedded-frontend"))]
-fn embedded_frontend(_uri_path: &str) -> Option<Response> {
+fn embedded_frontend(_uri_path: &str, _if_none_match: Option<&HeaderValue>) -> Option<Response> {
     None
 }
 

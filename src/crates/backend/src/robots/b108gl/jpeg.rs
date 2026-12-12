@@ -137,23 +137,74 @@ fn scaled_qtable(quality: u8) -> [u8; 64] {
     out
 }
 
-/// Precomputed separable DCT basis: M[u*8+x] = 0.5*C(u)*cos((2x+1)uπ/16).
-fn dct_basis() -> [f32; 64] {
-    let mut m = [0f32; 64];
-    for u in 0..8 {
-        let cu = if u == 0 { std::f32::consts::FRAC_1_SQRT_2 } else { 1.0 };
-        for x in 0..8 {
-            let a = ((2 * x + 1) as f32) * (u as f32) * std::f32::consts::PI / 16.0;
-            m[u * 8 + x] = 0.5 * cu * a.cos();
-        }
-    }
-    m
+/// AAN (Arai-Agui-Nakajima) post-scale factors; folded into the quant divisors.
+const AAN_SCALE: [f32; 8] = [
+    1.0,
+    1.387_039_8,
+    1.306_563_0,
+    1.175_875_6,
+    1.0,
+    0.785_695_0,
+    0.541_196_1,
+    0.275_899_38,
+];
+
+/// In-place float AAN fast forward DCT on one 8-point line of `d`, stride `s`.
+/// ~6 multiplies instead of 64 — the whole speed win. Outputs are AAN-scaled;
+/// the scale is divided out by the precomputed quant divisors.
+#[inline]
+fn fdct_1d(d: &mut [f32; 64], o: usize, s: usize) {
+    let (d0, d1, d2, d3, d4, d5, d6, d7) = (
+        d[o], d[o + s], d[o + 2 * s], d[o + 3 * s],
+        d[o + 4 * s], d[o + 5 * s], d[o + 6 * s], d[o + 7 * s],
+    );
+    let tmp0 = d0 + d7;
+    let tmp7 = d0 - d7;
+    let tmp1 = d1 + d6;
+    let tmp6 = d1 - d6;
+    let tmp2 = d2 + d5;
+    let tmp5 = d2 - d5;
+    let tmp3 = d3 + d4;
+    let tmp4 = d3 - d4;
+
+    let tmp10 = tmp0 + tmp3;
+    let tmp13 = tmp0 - tmp3;
+    let tmp11 = tmp1 + tmp2;
+    let tmp12 = tmp1 - tmp2;
+
+    d[o] = tmp10 + tmp11;
+    d[o + 4 * s] = tmp10 - tmp11;
+    let z1 = (tmp12 + tmp13) * 0.707_106_77;
+    d[o + 2 * s] = tmp13 + z1;
+    d[o + 6 * s] = tmp13 - z1;
+
+    let tmp10 = tmp4 + tmp5;
+    let tmp11 = tmp5 + tmp6;
+    let tmp12 = tmp6 + tmp7;
+    let z5 = (tmp10 - tmp12) * 0.382_683_43;
+    let z2 = 0.541_196_1 * tmp10 + z5;
+    let z4 = 1.306_563_0 * tmp12 + z5;
+    let z3 = tmp11 * 0.707_106_77;
+    let z11 = tmp7 + z3;
+    let z13 = tmp7 - z3;
+
+    d[o + 5 * s] = z13 + z2;
+    d[o + 3 * s] = z13 - z2;
+    d[o + s] = z11 + z4;
+    d[o + 7 * s] = z11 - z4;
 }
 
 /// Encode an 8-bit grayscale buffer (`luma`, row-major, w*h bytes) to a JPEG.
 pub fn encode_gray(luma: &[u8], w: usize, h: usize, quality: u8) -> Vec<u8> {
     let qt = scaled_qtable(quality);
-    let m = dct_basis();
+    // Reciprocal quant divisors with the AAN scale + 2D 1/8 normalisation folded
+    // in: coeff = round(aan_out * recip).
+    let mut recip = [0f32; 64];
+    for u in 0..8 {
+        for v in 0..8 {
+            recip[u * 8 + v] = 1.0 / (qt[u * 8 + v] as f32 * AAN_SCALE[u] * AAN_SCALE[v] * 8.0);
+        }
+    }
     let dc = Huff::new(&DC_BITS, &DC_VALS);
     let ac = Huff::new(&AC_BITS, &AC_VALS);
 
@@ -202,7 +253,6 @@ pub fn encode_gray(luma: &[u8], w: usize, h: usize, quality: u8) -> Vec<u8> {
     bw.out = std::mem::take(&mut out); // continue writing into the same buffer
     let mut prev_dc = 0i32;
     let mut block = [0f32; 64];
-    let mut tmp = [0f32; 64];
     let mut coeff = [0i32; 64];
 
     let bw_blocks = (w + 7) / 8;
@@ -217,26 +267,16 @@ pub fn encode_gray(luma: &[u8], w: usize, h: usize, quality: u8) -> Vec<u8> {
                     block[yy * 8 + xx] = luma[sy * w + sx] as f32 - 128.0;
                 }
             }
-            // tmp = M * block   (rows)
-            for u in 0..8 {
-                for y in 0..8 {
-                    let mut s = 0f32;
-                    for x in 0..8 {
-                        s += m[u * 8 + x] * block[x * 8 + y];
-                    }
-                    tmp[u * 8 + y] = s;
-                }
+            // AAN fast DCT: rows then columns, in place.
+            for r in 0..8 {
+                fdct_1d(&mut block, r * 8, 1);
             }
-            // F = tmp * M^T   (cols)  -> coeff (quantized, natural order)
-            for u in 0..8 {
-                for v in 0..8 {
-                    let mut s = 0f32;
-                    for y in 0..8 {
-                        s += tmp[u * 8 + y] * m[v * 8 + y];
-                    }
-                    let q = qt[u * 8 + v] as f32;
-                    coeff[u * 8 + v] = (s / q).round() as i32;
-                }
+            for cc in 0..8 {
+                fdct_1d(&mut block, cc, 8);
+            }
+            // Quantize (natural order).
+            for i in 0..64 {
+                coeff[i] = (block[i] * recip[i]).round() as i32;
             }
             // DC (differential)
             let diff = coeff[0] - prev_dc;

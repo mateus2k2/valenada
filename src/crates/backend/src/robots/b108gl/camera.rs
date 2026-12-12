@@ -219,44 +219,111 @@ fn pick_buffer(data: &[u8], c: &Cam) -> (usize, bool) {
     pick_among(data, c, (0..=data.len() - need).step_by(PAGE))
 }
 
-/// The r8-video capture controller's "current DMA buffer" register holds the
-/// physical address of the buffer being filled right now (offset +0x10;
-/// cam0 @ 0x40056010, cam1 @ 0x40064010). Reading it (busybox `devmem` uses
-/// mmap, which /dev/mem allows for MMIO even though read() is blocked) lets us
-/// grab just the live ring instead of scanning the whole region. Returns the
-/// buffer's offset within our CMA region, or None when idle/parked (reg reads 0).
-fn dma_cur_offset(n: u8) -> Option<usize> {
-    let addr = if n == 0 { "0x40056010" } else { "0x40064010" };
-    let out = std::process::Command::new("/sbin/devmem").arg(addr).output().ok()?;
-    let txt = String::from_utf8_lossy(&out.stdout);
-    let hex = txt.trim().trim_start_matches("0x").trim_start_matches("0X");
-    let v = u64::from_str_radix(hex, 16).ok()?;
-    if v >= REGION_BASE && v < REGION_BASE + REGION_LEN as u64 {
-        Some((v - REGION_BASE) as usize)
-    } else {
-        None
+/// A memory map of the r8-video capture controller's MMIO page, so we can read
+/// its "current DMA buffer" register (offset +0x10; cam0 @ 0x40056000, cam1 @
+/// 0x40064000) directly. `/dev/mem` blocks `read()` on MMIO but allows `mmap`,
+/// so a volatile read of the mapped register is fast (no `/sbin/devmem` fork per
+/// frame). The register holds the physical address of the buffer being filled.
+pub struct Mmio {
+    ptr: *mut libc::c_void,
+    len: usize,
+    reg_off: usize,
+}
+
+// The mapping is read-only MMIO; sharing the pointer across the stream thread is
+// sound (we only ever volatile-read a single register).
+unsafe impl Send for Mmio {}
+
+impl Mmio {
+    pub fn open(n: u8) -> Option<Mmio> {
+        use std::os::unix::io::AsRawFd;
+        let base: u64 = if n == 0 { 0x4005_6000 } else { 0x4006_4000 };
+        let page: u64 = 0x1000;
+        let aligned = base & !(page - 1);
+        let reg_off = ((base - aligned) + 0x10) as usize;
+        let fd = File::open("/dev/mem").ok()?;
+        let ptr = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                page as usize,
+                libc::PROT_READ,
+                libc::MAP_SHARED,
+                fd.as_raw_fd(),
+                aligned as libc::off_t,
+            )
+        };
+        if ptr == libc::MAP_FAILED {
+            return None;
+        }
+        // The mapping outlives `fd`.
+        Some(Mmio {
+            ptr,
+            len: page as usize,
+            reg_off,
+        })
+    }
+
+    /// The live DMA buffer's offset within our CMA region, or None when the reg
+    /// reads outside it (idle/parked).
+    pub fn dma_offset(&self) -> Option<usize> {
+        let v = unsafe {
+            std::ptr::read_volatile((self.ptr as *const u8).add(self.reg_off) as *const u32)
+        } as u64;
+        if v >= REGION_BASE && v < REGION_BASE + REGION_LEN as u64 {
+            Some((v - REGION_BASE) as usize)
+        } else {
+            None
+        }
     }
 }
 
-/// Candidate offsets around the live DMA buffer: the current buffer and its ring
-/// neighbours (±3 buffers at the camera's pitch). The just-completed buffer is in
-/// there; `pick_among` selects the cleanest. This is the whole speed win — a
-/// handful of candidates instead of ~930 page-aligned positions.
-fn dma_ring(c: &Cam, n: u8) -> Option<Vec<usize>> {
-    let off = dma_cur_offset(n)?;
-    let pitch = if c.w >= 800 { 0x5e000i64 } else { 0x40000i64 };
-    Some(
-        (-3..=3)
-            .filter_map(|k| {
-                let o = off as i64 + k * pitch;
-                if o >= 0 {
-                    Some(o as usize)
-                } else {
-                    None
-                }
-            })
-            .collect(),
-    )
+impl Drop for Mmio {
+    fn drop(&mut self) {
+        unsafe {
+            libc::munmap(self.ptr, self.len);
+        }
+    }
+}
+
+/// Fast streaming grab: read ONLY the ring span around the live DMA buffer (the
+/// just-completed frame is here, ±1 buffer for safety) instead of the whole
+/// 4 MiB region, and pick the cleanest. ~1 MiB read vs 4 MiB. Returns the luma,
+/// or None if no coherent frame is in the span (caller falls back to a scan).
+const RING: i64 = 3; // ring neighbours each side of the live buffer
+
+fn grab_span(f: &mut File, c: &Cam, off: usize) -> Option<Vec<u8>> {
+    let frame = c.w * c.h;
+    let (ow, oh) = if c.w >= 800 { (680usize, 380usize) } else { (800usize, 480usize) };
+    let need = frame.max(ow * oh); // eval reads at the other width too
+    let pitch = if c.w >= 800 { 0x5e000usize } else { 0x40000usize };
+    // Span covers off ± RING*pitch, extended by `need` so the furthest candidate
+    // can be fully evaluated. One contiguous read instead of the whole 4 MiB.
+    let span_start = off.saturating_sub(RING as usize * pitch);
+    let span_end = (off + RING as usize * pitch + need).min(REGION_LEN);
+    if span_end <= span_start + need {
+        return None;
+    }
+    let mut data = vec![0u8; span_end - span_start];
+    read_region(f, span_start, &mut data).ok()?;
+    let cands: Vec<usize> = (-RING..=RING)
+        .filter_map(|k| {
+            let cand = off as i64 + k * pitch as i64;
+            if cand >= span_start as i64 && (cand as usize) + need <= span_end {
+                Some(cand as usize - span_start)
+            } else {
+                None
+            }
+        })
+        .collect();
+    if cands.is_empty() {
+        return None;
+    }
+    let (base, found) = pick_among(&data, c, cands.into_iter());
+    if !found {
+        return None;
+    }
+    let base = base.min(data.len().saturating_sub(frame));
+    Some(data[base..base + frame].to_vec())
 }
 
 /// Locate the freshest coherent frame within an already-read region and copy
@@ -290,11 +357,17 @@ pub fn auto_stretch(luma: &mut [u8]) {
         hist[b as usize] += 1;
     }
     let total = luma.len() as u32;
-    let tail = (total / 200).max(1); // 0.5 %
+    // Asymmetric tails: trim only 0.5% off the bottom, but 4% off the top. These
+    // low-light nav cameras project a bright structured-light streak; a symmetric
+    // trim leaves that outlier anchoring `hi` near white, so the real (dark)
+    // scene barely stretches. Ignoring the brightest few % stretches the actual
+    // content up to visible instead.
+    let tail_lo = (total / 200).max(1); // 0.5 %
+    let tail_hi = (total / 25).max(1); // 4 %
     let (mut acc, mut lo, mut hi) = (0u32, 0u8, 255u8);
     for i in 0..256 {
         acc += hist[i];
-        if acc >= tail {
+        if acc >= tail_lo {
             lo = i as u8;
             break;
         }
@@ -302,12 +375,15 @@ pub fn auto_stretch(luma: &mut [u8]) {
     acc = 0;
     for i in (0..256).rev() {
         acc += hist[i];
-        if acc >= tail {
+        if acc >= tail_hi {
             hi = i as u8;
             break;
         }
     }
-    if hi <= lo {
+    // Too little dynamic range => a near-uniform (blank/noise) frame. Stretching
+    // it would amplify sensor noise into full-range static ("broken" frames), so
+    // leave it as-is (dark) instead.
+    if hi.saturating_sub(lo) < 16 {
         return;
     }
     let span = (hi - lo) as i32;
@@ -405,20 +481,37 @@ pub fn grab_jpeg_stream(
     scale: u8,
     gamma: u8,
     tk: &mut Tracker,
+    mmio: Option<&Mmio>,
 ) -> std::io::Result<Vec<u8>> {
     // Clean published frame (active mode) wins over the /dev/mem tap.
     if let Some(luma) = read_shm(c, n) {
         return Ok(finish(luma, c.w, c.h, quality, enhance, scale, gamma));
     }
     let frame = c.w * c.h;
+    // Fast path (streaming): the DMA register (via mmap) points at the live
+    // buffer, so we read only the ~1 MiB ring span and pick the just-completed
+    // frame. Combined with the r8frame frame-done event this grabs a fresh,
+    // whole buffer with no 4 MiB read.
+    if let Some(off) = mmio.and_then(Mmio::dma_offset) {
+        // Streaming: read only the ~2 MiB ring span and pick the completed frame.
+        if let Some(luma) = grab_span(f, c, off) {
+            tk.last_good = Some(luma.clone());
+            tk.n = tk.n.wrapping_add(1);
+            return Ok(finish(luma, c.w, c.h, quality, enhance, scale, gamma));
+        }
+        // Streaming but no coherent frame this instant (every buffer mid-DMA, or
+        // too dark to tell apart — e.g. docked): keep showing the last good one,
+        // cheaply, rather than a torn frame or an expensive full scan.
+        if let Some(lg) = tk.last_good.clone() {
+            tk.n = tk.n.wrapping_add(1);
+            return Ok(finish(lg, c.w, c.h, quality, enhance, scale, gamma));
+        }
+        // No seed yet — fall through to a full scan once to get one.
+    }
+    // Parked (reg idle) or no seed: scan the whole region.
     let mut data = vec![0u8; REGION_LEN];
     read_region(f, 0, &mut data)?;
-    // Fast path: the controller's DMA register points at the live buffer, so we
-    // only evaluate its ring neighbours (streaming). Fallback: full scan (parked).
-    let (base, found) = match dma_ring(c, n) {
-        Some(cands) => pick_among(&data, c, cands.into_iter()),
-        None => pick_buffer(&data, c),
-    };
+    let (base, found) = pick_buffer(&data, c);
     let base = base.min(REGION_LEN.saturating_sub(frame));
     let luma = if found || tk.last_good.is_none() {
         let fr = data[base..base + frame].to_vec();
@@ -443,4 +536,155 @@ pub fn snapshot(n: u8, quality: u8, enhance: bool, scale: u8, gamma: u8) -> std:
     }
     let mut f = open_mem()?;
     grab_jpeg(&mut f, &c, quality, enhance, scale, gamma)
+}
+
+/// Set a V4L2 integer control on a camera fd (ioctl VIDIOC_S_CTRL).
+#[repr(C)]
+struct V4l2Control {
+    id: u32,
+    value: i32,
+}
+const VIDIOC_S_CTRL: libc::c_ulong = 0xC008_561C; // _IOWR('V', 28, v4l2_control)
+const CID_BRIGHTNESS: u32 = 0x0098_0900;
+const CID_EXPOSURE: u32 = 0x0098_0911;
+const CID_GAIN: u32 = 0x0098_0913;
+const CID_AUTOBRIGHTNESS: u32 = 0x0098_0920;
+
+/// Raise exposure + gain on both GC0406 cameras so the low-light nav sensors
+/// produce a visible picture. The firmware leaves Exposure=0 with Autobrightness
+/// on (sensor near-closed → black feed); we turn auto off and open it up. Works
+/// whether SLAM or `vkeep` holds the device (V4L2 controls are sensor-wide).
+pub fn set_brightness(exposure: i32, gain: i32) {
+    use std::os::unix::io::AsRawFd;
+    for dev in ["/dev/video0", "/dev/video1"] {
+        if let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open(dev) {
+            let fd = f.as_raw_fd();
+            let mut set = |id: u32, value: i32| {
+                let mut c = V4l2Control { id, value };
+                unsafe {
+                    libc::ioctl(fd, VIDIOC_S_CTRL, &mut c as *mut V4l2Control);
+                }
+            };
+            set(CID_AUTOBRIGHTNESS, 0);
+            set(CID_EXPOSURE, exposure);
+            set(CID_GAIN, gain);
+        }
+    }
+}
+
+/// The kernel path: the `r8frame` module copies each completed frame out of the
+/// capture buffer and serves it on `/dev/r8frame`, so we get the exact frame on
+/// its frame-done event with NO `/dev/mem` read, no region scan and no
+/// tear-picking. Write one byte (camera index) to select, then `poll()`+`read()`
+/// the raw GREY frame (`w*h` bytes). Falls back to the `/dev/mem` tap below when
+/// the module isn't loaded.
+pub struct KernelCam {
+    file: File,
+    frame_len: usize,
+}
+
+impl KernelCam {
+    pub fn open(n: u8) -> Option<KernelCam> {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/r8frame")
+            .ok()?;
+        file.write_all(&[n]).ok()?; // select the camera
+        let (w, h) = if n == 0 { (680, 380) } else { (800, 480) };
+        Some(KernelCam {
+            file,
+            frame_len: w * h,
+        })
+    }
+
+    /// Wait up to `timeout_ms` for the next completed frame, then read it. On
+    /// timeout the device returns the current (last) frame, so a stream never
+    /// stalls. Returns the raw GREY luma (`w*h` bytes).
+    pub fn next(&mut self, timeout_ms: i32) -> Option<Vec<u8>> {
+        use std::os::unix::io::AsRawFd;
+        let mut pfd = libc::pollfd {
+            fd: self.file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        unsafe {
+            libc::poll(&mut pfd, 1, timeout_ms);
+        }
+        let mut buf = vec![0u8; self.frame_len];
+        (&self.file).read_exact(&mut buf).ok()?;
+        Some(buf)
+    }
+}
+
+/// Enhance + JPEG-encode a raw GREY frame (public wrapper over `finish`).
+pub fn encode(
+    luma: Vec<u8>,
+    c: &Cam,
+    quality: u8,
+    enhance: bool,
+    scale: u8,
+    gamma: u8,
+) -> Vec<u8> {
+    finish(luma, c.w, c.h, quality, enhance, scale, gamma)
+}
+
+/// Event-driven frame-done wait, backed by the `r8frame` kernel module's
+/// `/dev/r8frame`. That device's `read()` returns the two cameras'
+/// completed-frame counts (`u32 cnt[2]`) plus a `u32 global`; its `poll()` wakes
+/// on every completed frame. We use it to pace the MJPEG stream to real frames
+/// (zero-latency, no duplicates) instead of a blind sleep. Absent the module it
+/// simply reports "no device" and the caller falls back to timed pacing.
+pub struct FrameWaiter {
+    file: File,
+    last: [u32; 2],
+}
+
+impl FrameWaiter {
+    /// Open `/dev/r8frame`; `None` if the kernel module isn't loaded.
+    pub fn open() -> Option<FrameWaiter> {
+        let file = File::open("/dev/r8frame").ok()?;
+        let mut w = FrameWaiter {
+            file,
+            last: [0, 0],
+        };
+        if let Some(c) = w.read_counts() {
+            w.last = c;
+        }
+        Some(w)
+    }
+
+    /// Current per-camera completed-frame counts (device ignores the offset, so
+    /// each read returns the live struct).
+    fn read_counts(&mut self) -> Option<[u32; 2]> {
+        let mut buf = [0u8; 12];
+        (&self.file).read_exact(&mut buf).ok()?;
+        Some([
+            u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]),
+            u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]),
+        ])
+    }
+
+    /// Block until camera `n` completes a new frame, or `timeout_ms` elapses.
+    /// Returns `true` when a fresh frame arrived. The required `poll()` then
+    /// `read()` ordering keeps the device's edge-trigger armed.
+    pub fn wait(&mut self, n: u8, timeout_ms: i32) -> bool {
+        use std::os::unix::io::AsRawFd;
+        let mut pfd = libc::pollfd {
+            fd: self.file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let r = unsafe { libc::poll(&mut pfd, 1, timeout_ms) };
+        match self.read_counts() {
+            Some(counts) => {
+                let idx = (n as usize) & 1;
+                let advanced = counts[idx] != self.last[idx];
+                self.last = counts;
+                r > 0 && advanced
+            }
+            None => false,
+        }
+    }
 }

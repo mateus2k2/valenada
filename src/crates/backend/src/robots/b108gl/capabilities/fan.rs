@@ -4,19 +4,23 @@ use crate::core::capabilities::preset_selection::{
     PresetSelectionCapability, ValetudoSelectionPreset,
 };
 use crate::core::capabilities::{CapResult, CapabilityError};
+use crate::core::RobotCore;
 use crate::robots::b108gl::transport::Transport;
 use serde_json::json;
 use std::sync::Arc;
+use valetudo_types::state::{PresetType, StateAttribute};
 
 pub struct B108glFanSpeed {
     transport: Transport,
+    core: Arc<RobotCore>,
     presets: Vec<ValetudoSelectionPreset>,
 }
 
 impl B108glFanSpeed {
-    pub fn new(transport: Transport) -> Arc<Self> {
+    pub fn new(transport: Transport, core: Arc<RobotCore>) -> Arc<Self> {
         Arc::new(Self {
             transport,
+            core,
             presets: vec![
                 ValetudoSelectionPreset::new("low", 1),
                 ValetudoSelectionPreset::new("medium", 2),
@@ -42,6 +46,10 @@ impl PresetSelectionCapability for B108glFanSpeed {
             .set_property(2, 8, json!(p.value.clone()))
             .await
             .map_err(CapabilityError::msg)?;
+        // Reflect the new preset immediately so the UI does not revert while
+        // waiting for the next state poll to read it back from the robot.
+        self.core
+            .upsert_attribute(StateAttribute::preset(PresetType::FanSpeed, p.name.clone()));
         Ok(())
     }
 }

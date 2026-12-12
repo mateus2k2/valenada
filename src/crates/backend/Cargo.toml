@@ -23,6 +23,8 @@ time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 if-addrs = "0.13"
 # Already in tokio's dependency tree; sets SO_REUSEADDR on the SSDP and mDNS sockets.
 socket2 = "0.6"
+# poll(2) on /dev/r8frame, the camera frame-done event device (r8frame.ko).
+libc = "0.2"
 # MQTT client (MQTT 3.1.1, tokio). TLS is switched on by the `mqtt-tls` feature.
 rumqttc = { version = "0.25", default-features = false }
 # zlib deflate and CRC-32 for the map payload; both are already in the tree through tower-http.

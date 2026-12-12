@@ -2,6 +2,7 @@
 //! capability registry every robot implementation builds on.
 
 pub mod capabilities;
+pub mod native_timers;
 
 use crate::config::Configuration;
 use crate::events::{ValetudoEvent, ValetudoEventStore};
@@ -424,6 +425,13 @@ pub trait ValetudoRobot: Send + Sync + 'static {
 
     /// Model-specific routes merged into the web server.
     fn extra_routes(&self) -> Option<axum::Router> {
+        None
+    }
+
+    /// An on-device scheduler that replaces Valetudo's config-backed timers.
+    /// When `Some`, the `/api/v2/timers` API reads and writes it, and the
+    /// built-in scheduler leaves firing to the robot. See [`native_timers`].
+    fn native_timers(&self) -> Option<std::sync::Arc<dyn native_timers::NativeTimerBackend>> {
         None
     }
 }
