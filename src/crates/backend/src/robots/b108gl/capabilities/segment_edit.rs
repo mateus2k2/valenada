@@ -25,8 +25,10 @@ impl B108glMapSegmentEdit {
 impl MapSegmentEditCapability for B108glMapSegmentEdit {
     async fn join_segments(&self, a: ValetudoMapSegment, b: ValetudoMapSegment) -> CapResult {
         let value = format!("{{\"merge_roomids\":[{},{}]}}", a.id, b.id);
+        // Merge is destructive and takes real robot-side time; block on it (25 s)
+        // so the UI's "joining" spinner reflects the true duration, like split.
         self.transport
-            .action(2, 12, json!([{ "piid": 1, "value": value }]))
+            .action_slow(2, 12, json!([{ "piid": 1, "value": value }]))
             .await
             .map_err(CapabilityError::msg)?;
         Ok(())

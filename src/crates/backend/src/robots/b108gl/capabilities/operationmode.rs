@@ -5,20 +5,23 @@ use crate::core::capabilities::preset_selection::{
     PresetSelectionCapability, ValetudoSelectionPreset,
 };
 use crate::core::capabilities::{CapResult, CapabilityError};
+use crate::core::RobotCore;
 use crate::robots::b108gl::transport::Transport;
 use serde_json::json;
 use std::sync::Arc;
-use valetudo_types::state::mode;
+use valetudo_types::state::{mode, PresetType, StateAttribute};
 
 pub struct B108glOperationMode {
     transport: Transport,
+    core: Arc<RobotCore>,
     presets: Vec<ValetudoSelectionPreset>,
 }
 
 impl B108glOperationMode {
-    pub fn new(transport: Transport) -> Arc<Self> {
+    pub fn new(transport: Transport, core: Arc<RobotCore>) -> Arc<Self> {
         Arc::new(Self {
             transport,
+            core,
             presets: vec![
                 ValetudoSelectionPreset::new(mode::VACUUM, 1),
                 ValetudoSelectionPreset::new(mode::MOP, 2),
@@ -44,6 +47,8 @@ impl PresetSelectionCapability for B108glOperationMode {
             .set_property(2, 3, json!(p.value.clone()))
             .await
             .map_err(CapabilityError::msg)?;
+        self.core
+            .upsert_attribute(StateAttribute::preset(PresetType::OperationMode, p.name.clone()));
         Ok(())
     }
 }

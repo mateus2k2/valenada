@@ -9,13 +9,16 @@ pub mod capabilities;
 pub mod debug_sensors;
 pub mod jpeg;
 pub mod map;
+pub mod timers;
 pub mod transport;
 
 use crate::config::Configuration;
 use crate::core::capabilities::{
-    basic_control, combined_virtual_restrictions, consumable_monitoring, locate, manual_control,
+    basic_control, combined_virtual_restrictions, consumable_monitoring, do_not_disturb,
+    go_to_location, locate, manual_control, mapping_pass,
     map_segment_edit, map_segment_rename, map_segmentation, preset_selection, simple_toggle,
-    speaker_volume_control, statistics, CapabilityType,
+    speaker_volume_control, statistics, voice_pack_management, wifi_configuration, zone_cleaning,
+    CapabilityType,
 };
 use crate::core::{ModelDetails, RobotCore, RobotState, ValetudoRobot, PROPERTY_FIRMWARE_VERSION};
 use crate::events::ValetudoEventStore;
@@ -67,15 +70,15 @@ impl B108glValetudoRobot {
         ));
         core.register_capability(preset_selection::register(
             CapabilityType::FanSpeedControl,
-            capabilities::B108glFanSpeed::new(transport.clone()),
+            capabilities::B108glFanSpeed::new(transport.clone(), core.clone()),
         ));
         core.register_capability(preset_selection::register(
             CapabilityType::WaterUsageControl,
-            capabilities::B108glWaterUsage::new(transport.clone()),
+            capabilities::B108glWaterUsage::new(transport.clone(), core.clone()),
         ));
         core.register_capability(preset_selection::register(
             CapabilityType::OperationModeControl,
-            capabilities::B108glOperationMode::new(transport.clone()),
+            capabilities::B108glOperationMode::new(transport.clone(), core.clone()),
         ));
         core.register_capability(manual_control::register(
             capabilities::B108glManualControl::new(transport.clone()),
@@ -95,6 +98,9 @@ impl B108glValetudoRobot {
         core.register_capability(locate::register(capabilities::B108glLocate::new(
             transport.clone(),
         )));
+        core.register_capability(mapping_pass::register(
+            capabilities::B108glMappingPass::new(transport.clone()),
+        ));
         core.register_capability(speaker_volume_control::register(
             capabilities::B108glSpeakerVolume::new(transport.clone()),
         ));
@@ -112,6 +118,21 @@ impl B108glValetudoRobot {
         core.register_capability(simple_toggle::register(
             CapabilityType::CarpetModeControl,
             capabilities::B108glCarpetMode::new(transport.clone()),
+        ));
+        core.register_capability(wifi_configuration::register(
+            capabilities::B108glWifiConfiguration::new(),
+        ));
+        core.register_capability(voice_pack_management::register(
+            capabilities::B108glVoicePack::new(transport.clone()),
+        ));
+        core.register_capability(do_not_disturb::register(
+            capabilities::B108glDoNotDisturb::new(transport.clone()),
+        ));
+        core.register_capability(zone_cleaning::register(
+            capabilities::B108glZoneCleaning::new(transport.clone()),
+        ));
+        core.register_capability(go_to_location::register(
+            capabilities::B108glGoToLocation::new(transport.clone(), core.clone()),
         ));
 
         Arc::new(Self {
@@ -197,6 +218,69 @@ fn operation_mode_name(v: i64) -> Option<&'static str> {
 }
 
 /// Map the MIOT status enum (siid2/piid1) to Valetudo's status.
+/// Fault (siid2/piid2) is a bitmask; bit order from wifi_app_server's fault
+/// table (validated on the robot: bit3 lds, bit13 front bumper, bit18 stuck).
+const FAULT_BITS: &[&str] = &[
+    "Firmware coredump",                                                        // 0
+    "Firmware upgrade fault",                                                    // 1
+    "Wi-Fi fault",                                                               // 2
+    "Laser distance sensor (LDS/lidar) fault - clean/unblock the lidar turret", // 3
+    "Side-view (edge) sensor fault",                                            // 4
+    "Downward (cliff) sensor fault",                                            // 5
+    "IMU (gyro) fault",                                                         // 6
+    "Drive wheel fault",                                                        // 7
+    "Fan fault",                                                                // 8
+    "Main (rolling) brush fault",                                               // 9
+    "Side (edge) brush fault",                                                  // 10
+    "Mop fault",                                                                // 11
+    "Water pump fault",                                                         // 12
+    "Front bumper (collision plate) fault - reseat the bumper",                 // 13
+    "Laser (LDS) board fault",                                                  // 14
+    "Battery fault",                                                            // 15
+    "Charging fault",                                                           // 16
+    "Real-time clock fault",                                                    // 17
+    "Robot trapped / stuck - can't make progress",                             // 18
+];
+
+/// Known composite fault values → one primary, actionable message. 0x4E20A was
+/// observed to toggle atomically (one failure mode, not independent faults).
+const KNOWN_FAULTS: &[(u32, &str)] = &[(
+    0x4E20A,
+    "Laser distance sensor (LDS) failure - the robot is blind and cannot navigate. Clean/unblock the spinning lidar turret (also reseat the front bumper).",
+)];
+
+/// Parse the `notice` property (2/19). Its value is a JSON *string* holding
+/// `{"index":<id>,"notify":<code>}`. Returns `(index, notify)`.
+fn parse_notice(v: &Json) -> Option<(i64, i64)> {
+    let obj: Json = match v {
+        Json::String(s) => serde_json::from_str(s).ok()?,
+        other => other.clone(),
+    };
+    let index = obj.get("index").and_then(Json::as_i64)?;
+    let notify = obj.get("notify").and_then(Json::as_i64)?;
+    Some((index, notify))
+}
+
+fn decode_fault(v: u32) -> String {
+    if let Some((_, m)) = KNOWN_FAULTS.iter().find(|(c, _)| *c == v) {
+        return (*m).to_string();
+    }
+    let mut out: Vec<String> = FAULT_BITS
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| v & (1u32 << i) != 0)
+        .map(|(_, m)| (*m).to_string())
+        .collect();
+    let known: u32 = (1u32 << FAULT_BITS.len()) - 1;
+    if v & !known != 0 {
+        out.push(format!("Other firmware flags 0x{:x}", v & !known));
+    }
+    if out.is_empty() {
+        out.push(format!("Fault 0x{v:x}"));
+    }
+    out.join("; ")
+}
+
 fn map_status(s: i64) -> (StatusValue, StatusFlag) {
     match s {
         2 | 3 | 8 => (StatusValue::Docked, StatusFlag::None), // charging / full
@@ -241,8 +325,36 @@ impl ValetudoRobot for B108glValetudoRobot {
         // Refresh status + battery + current presets (read-only; no movement).
         let _ = self
             .transport
-            .get_properties(&[(2, 1), (3, 1), (3, 2), (7, 4), (2, 8), (2, 9), (2, 3)])
+            .get_properties(&[
+                (2, 1),
+                (2, 2),
+                (3, 1),
+                (3, 2),
+                (7, 4),
+                (2, 8),
+                (2, 9),
+                (2, 3),
+                (2, 19),
+            ])
             .await;
+
+        // The robot's live announcement channel is 2/19 `notice` =
+        // {"index":<id>,"notify":<code>}. `notify` is 0 when idle; a non-zero code
+        // drives the spoken announcements (e.g. "não foi possível alcançar a
+        // área"). Log every non-zero code with its index so a clean that skips a
+        // room reveals the exact code to map to a user-facing event (feature #1).
+        if let Some(code) = self
+            .transport
+            .prop(2, 19)
+            .and_then(|v| parse_notice(&v))
+            .filter(|&(_, notify)| notify != 0)
+        {
+            crate::log_info!(
+                "[b108gl] NOTICE index={} notify={} (map this code for unreachable-room reporting)",
+                code.0,
+                code.1
+            );
+        }
 
         if let Some(level) = self.transport.prop_i64(3, 1) {
             let charging = self.transport.prop_i64(3, 2) == Some(1);
@@ -259,9 +371,27 @@ impl ValetudoRobot for B108glValetudoRobot {
         }
 
         if let Some(s) = self.transport.prop_i64(2, 1) {
-            let (value, flag) = map_status(s);
-            self.core
-                .upsert_attribute(StateAttribute::status(value, flag, None));
+            // A non-zero fault bitmask (siid2/piid2) means the robot is in an
+            // error state; decode it and surface it as Valetudo's error status
+            // (which also raises an error event). The firmware reports 0 when ok.
+            let fault = self.transport.prop_i64(2, 2).unwrap_or(0);
+            if fault != 0 {
+                let error = serde_json::json!({
+                    "__class": "ValetudoRobotError",
+                    "metaData": {},
+                    "message": decode_fault(fault as u32),
+                    "vendorErrorCode": format!("0x{:x}", fault as u32),
+                });
+                self.core.upsert_attribute(StateAttribute::status(
+                    StatusValue::Error,
+                    StatusFlag::None,
+                    Some(error),
+                ));
+            } else {
+                let (value, flag) = map_status(s);
+                self.core
+                    .upsert_attribute(StateAttribute::status(value, flag, None));
+            }
         }
 
         // Current preset selections, so the UI shows them (and does not treat a
@@ -287,15 +417,33 @@ impl ValetudoRobot for B108glValetudoRobot {
     /// Serve `/mapup`: the app uploads the processed map object here during a
     /// clean (we point it here from the `_sync` cloud emulation in [`transport`]).
     fn extra_routes(&self) -> Option<axum::Router> {
-        use axum::routing::{any, get};
+        use axum::routing::{any, get, put};
+        // Multi-map routes need the transport, so they carry it as state and are
+        // merged in after the state is applied.
+        let maps = axum::Router::new()
+            .route("/api/v2/robot/maps", get(maps_list))
+            .route("/api/v2/robot/maps/current", put(maps_switch))
+            .with_state(self.transport.clone());
         Some(
             axum::Router::new()
                 .route("/mapup", any(mapup_handler))
                 .route("/api/v2/robot/debug/sensors", get(debug_sensors::sensors_api))
                 .route("/api/v2/robot/camera/frame", get(camera_frame))
                 .route("/api/v2/robot/camera/stream", get(camera_stream))
-                .route("/api/v2/robot/audio/play", any(audio_play)),
+                .route("/api/v2/robot/audio/play", any(audio_play))
+                .route("/api/v2/robot/audio/files", get(audio_files_list))
+                .route(
+                    "/api/v2/robot/audio/files/{name}",
+                    get(audio_file_get).put(audio_file_put),
+                )
+                .merge(maps),
         )
+    }
+
+    /// The robot's own `order_config` scheduler backs the Valetudo timer API,
+    /// so schedules fire from the RTC — offline and across reboots.
+    fn native_timers(&self) -> Option<Arc<dyn crate::core::native_timers::NativeTimerBackend>> {
+        Some(timers::B108glNativeTimers::new(self.transport.clone()))
     }
 }
 
@@ -323,7 +471,11 @@ async fn mapup_handler(
     }
     .replace('/', "_");
     let dest = map::map_dir().join(format!("mapobj_{tag}.bin"));
-    match std::fs::write(&dest, &body) {
+    // Write atomically (temp + rename) so a concurrent map render never reads a
+    // half-written object (which would decode to a garbled path/raster).
+    let tmp = dest.with_extension("bin.tmp");
+    let result = std::fs::write(&tmp, &body).and_then(|()| std::fs::rename(&tmp, &dest));
+    match result {
         Ok(()) => crate::log_info!(
             "[b108gl] /mapup saved {} bytes -> {}",
             body.len(),
@@ -366,12 +518,90 @@ async fn camera_frame(axum::extract::RawQuery(query): axum::extract::RawQuery) -
     }
 }
 
+/// On-demand "active mode": while the robot is docked, SLAM parks the cameras
+/// (no DMA), so a viewer would see black. When one connects and the cameras are
+/// parked, we stop SLAM and run `vkeep` to force streaming (the r8frame hook
+/// then delivers frames); the last viewer to leave restores SLAM. While the
+/// robot is navigating the cameras already stream, so we leave SLAM alone.
+mod active_cam {
+    use std::process::{Child, Command, Stdio};
+    use std::sync::Mutex;
+
+    struct St {
+        count: usize,
+        vkeep: Option<Child>,
+        engaged: bool,
+    }
+    static ST: Mutex<St> = Mutex::new(St {
+        count: 0,
+        vkeep: None,
+        engaged: false,
+    });
+
+    pub fn acquire() {
+        let mut st = ST.lock().unwrap();
+        st.count += 1;
+        // Always take the cameras over with vkeep while viewing: SLAM otherwise
+        // keeps the exposure near-zero (black feed) and we can't override it
+        // reliably. The camera only lives on the manual-control page, so the user
+        // isn't auto-cleaning; SLAM is restored on disconnect.
+        if st.count == 1 && !st.engaged {
+            // Stop SLAM so vkeep can own V4L2 (watchdog-safe: SLAM restarts).
+            let _ = Command::new("sh")
+                .arg("-c")
+                .arg(
+                    "daemon -C ctl -s hoslam -c stop -t 5 >/dev/null 2>&1; \
+                     n=0; while pidof demo_rplidar >/dev/null 2>&1 && [ $n -lt 8 ]; do sleep 1; n=$((n+1)); done; \
+                     pidof demo_rplidar >/dev/null 2>&1 && killall demo_rplidar 2>/dev/null; sleep 1",
+                )
+                .status();
+            st.vkeep = Command::new("/data/rusttest/vkeep")
+                .args(["/dev/video0", "/dev/video1"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok();
+            st.engaged = true;
+            crate::log_info!("[b108gl] camera active mode ON (vkeep streaming)");
+        }
+    }
+
+    pub fn release() {
+        let mut st = ST.lock().unwrap();
+        st.count = st.count.saturating_sub(1);
+        if st.count == 0 && st.engaged {
+            if let Some(mut ch) = st.vkeep.take() {
+                let _ = ch.kill();
+                let _ = ch.wait();
+            }
+            let _ = Command::new("sh")
+                .arg("-c")
+                .arg("sleep 1; daemon -C ctl -s hoslam -c start -t 5 >/dev/null 2>&1")
+                .status();
+            st.engaged = false;
+            crate::log_info!("[b108gl] camera active mode OFF (SLAM restored)");
+        }
+    }
+
+    /// Releases active mode when the stream thread ends (disconnect or panic).
+    pub struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            release();
+        }
+    }
+}
+
 /// MJPEG stream (`multipart/x-mixed-replace`) — renders directly in an `<img>`.
 /// `?cam=0|1&q=10..95&fps=1..20&g=20..200&scale=1..4`. A blocking thread
 /// captures frames and feeds a channel; it stops when the client disconnects.
 async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) -> axum::response::Response {
     use axum::response::IntoResponse;
-    let (mut cam, mut quality, mut gamma, mut scale, mut fps) = (1u8, 60u8, 100u8, 1u8, 7u64);
+    let (mut cam, mut quality, mut gamma, mut scale, mut fps) = (1u8, 60u8, 100u8, 1u8, 15u64);
+    // Sensor exposure (0..4095) and gain (0..480): the cameras default to
+    // exposure 0 (black), so we raise them while viewing. Tunable via the URL.
+    let (mut exposure, mut gain) = (1500i32, 300i32);
     for kv in query.unwrap_or_default().split('&') {
         let mut it = kv.splitn(2, '=');
         match (it.next(), it.next().and_then(|v| v.parse::<i64>().ok())) {
@@ -380,6 +610,8 @@ async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) 
             (Some("g"), Some(v)) => gamma = v.clamp(20, 200) as u8,
             (Some("scale"), Some(v)) => scale = v.clamp(1, 4) as u8,
             (Some("fps"), Some(v)) => fps = v.clamp(1, 20) as u64,
+            (Some("exp"), Some(v)) => exposure = v.clamp(0, 4095) as i32,
+            (Some("gain"), Some(v)) => gain = v.clamp(0, 480) as i32,
             _ => {}
         }
     }
@@ -389,25 +621,79 @@ async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) 
 
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<axum::body::Bytes, std::convert::Infallible>>(2);
     std::thread::spawn(move || {
-        let Ok(mut f) = camera::open_mem() else { return };
-        let mut tk = camera::Tracker::new();
+        // Force the cameras to stream if they're parked (docked); restored when
+        // this thread ends (the guard's Drop).
+        active_cam::acquire();
+        let _active = active_cam::Guard;
+        // Open up the sensor so the feed is visible (default exposure is 0).
+        camera::set_brightness(exposure, gain);
         let interval = std::time::Duration::from_millis(1000 / fps);
-        loop {
-            if let Ok(jpg) =
-                camera::grab_jpeg_stream(&mut f, &c, cam, quality, true, scale, gamma, &mut tk)
-            {
-                let mut chunk = format!(
-                    "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
-                    jpg.len()
-                )
-                .into_bytes();
-                chunk.extend_from_slice(&jpg);
-                chunk.extend_from_slice(b"\r\n");
-                if tx.blocking_send(Ok(axum::body::Bytes::from(chunk))).is_err() {
-                    break; // client disconnected
+        let interval_ms = (1000 / fps) as i32;
+        // One MJPEG part. Returns false when the client has disconnected.
+        let send = |jpg: Vec<u8>| -> bool {
+            let mut chunk = format!(
+                "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
+                jpg.len()
+            )
+            .into_bytes();
+            chunk.extend_from_slice(&jpg);
+            chunk.extend_from_slice(b"\r\n");
+            tx.blocking_send(Ok(axum::body::Bytes::from(chunk))).is_ok()
+        };
+
+        // Preferred path: the r8frame kernel module delivers the exact completed
+        // frame on /dev/r8frame — no /dev/mem, no region scan, no tear-picking.
+        if let Some(mut kcam) = camera::KernelCam::open(cam) {
+            let mut skipped = 0u32;
+            let mut n = 0u32;
+            loop {
+                let t0 = std::time::Instant::now();
+                // Re-assert exposure/gain every ~3s in case SLAM resets it.
+                n = n.wrapping_add(1);
+                if n % (fps as u32 * 3).max(1) == 0 {
+                    camera::set_brightness(exposure, gain);
+                }
+                if let Some(luma) = kcam.next(interval_ms) {
+                    // These cameras alternate a lit frame with a near-blank one
+                    // (structured-light pulse). Prefer frames that carry real
+                    // signal and drop the blank ones so the view doesn't flicker
+                    // to black — but if the scene stays blank for a while (truly
+                    // dark room), send anyway every ~8th frame so it still
+                    // updates instead of freezing.
+                    let signal = luma.iter().filter(|&&p| p > 45).count();
+                    if signal >= 60 || skipped >= 8 {
+                        skipped = 0;
+                        if !send(camera::encode(luma, &c, quality, true, scale, gamma)) {
+                            break;
+                        }
+                    } else {
+                        skipped += 1;
+                    }
+                }
+                if let Some(rem) = interval.checked_sub(t0.elapsed()) {
+                    std::thread::sleep(rem);
                 }
             }
-            std::thread::sleep(interval);
+            return;
+        }
+
+        // Fallback (module not loaded): the /dev/mem tap, paced by the DMA
+        // register, re-scanning the ring span each frame.
+        let Ok(mut f) = camera::open_mem() else { return };
+        let mut tk = camera::Tracker::new();
+        let mmio = camera::Mmio::open(cam);
+        loop {
+            let iter_start = std::time::Instant::now();
+            if let Ok(jpg) = camera::grab_jpeg_stream(
+                &mut f, &c, cam, quality, true, scale, gamma, &mut tk, mmio.as_ref(),
+            ) {
+                if !send(jpg) {
+                    break;
+                }
+            }
+            if let Some(rem) = interval.checked_sub(iter_start.elapsed()) {
+                std::thread::sleep(rem);
+            }
         }
     });
 
@@ -447,4 +733,168 @@ async fn audio_play(body: axum::body::Bytes) -> axum::Json<serde_json::Value> {
             .spawn();
     }
     axum::Json(serde_json::json!({ "ok": ok, "bytes": body.len(), "fmt": ext }))
+}
+
+/// The robot's active voice-prompt directory (a symlink to the current
+/// language's files). These are the clips the robot speaks; exposing them lets
+/// the UI inspect the format and, later, replace them.
+const VOICE_DIR: &str = "/data/mi_robot/audio_files";
+
+/// List the voice-prompt files as `[{ "name":.., "size":.. }]`, ordered
+/// naturally by their numeric stem (01, 02, 10, 100, …).
+async fn audio_files_list() -> axum::Json<serde_json::Value> {
+    let mut files: Vec<(i64, String, u64)> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(VOICE_DIR) {
+        for entry in rd.flatten() {
+            if !entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            let stem = name
+                .rsplit_once('.')
+                .map_or(name.as_str(), |(s, _)| s)
+                .parse::<i64>()
+                .unwrap_or(i64::MAX);
+            files.push((stem, name, size));
+        }
+    }
+    files.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    let out: Vec<serde_json::Value> = files
+        .into_iter()
+        .map(|(_, name, size)| json!({ "name": name, "size": size }))
+        .collect();
+    axum::Json(json!(out))
+}
+
+/// Serve one voice-prompt file inline (so the UI can preview *and* download it).
+async fn audio_file_get(
+    axum::extract::Path(name): axum::extract::Path<String>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    // Only a bare filename is allowed — no path traversal.
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
+        return (axum::http::StatusCode::BAD_REQUEST, "invalid name").into_response();
+    }
+    let path = std::path::Path::new(VOICE_DIR).join(&name);
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => {
+            let ct = if name.ends_with(".wav") {
+                "audio/wav"
+            } else if name.ends_with(".mp3") {
+                "audio/mpeg"
+            } else {
+                "application/octet-stream"
+            };
+            (
+                [
+                    (axum::http::header::CONTENT_TYPE, ct),
+                    (axum::http::header::CACHE_CONTROL, "no-store"),
+                ],
+                bytes,
+            )
+                .into_response()
+        }
+        Err(_) => (axum::http::StatusCode::NOT_FOUND, "not found").into_response(),
+    }
+}
+
+/// Overwrite (or create) one voice-prompt file with the uploaded bytes. Written
+/// atomically (`.tmp` + rename) so a half-written clip can never be played.
+async fn audio_file_put(
+    axum::extract::Path(name): axum::extract::Path<String>,
+    body: axum::body::Bytes,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let bad = |m: &str| (axum::http::StatusCode::BAD_REQUEST, m.to_string()).into_response();
+    // Only a bare .mp3/.wav filename — no traversal, no surprise extensions.
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
+        return bad("invalid name");
+    }
+    if !(name.ends_with(".mp3") || name.ends_with(".wav")) {
+        return bad("name must end in .mp3 or .wav");
+    }
+    if body.is_empty() {
+        return bad("empty body");
+    }
+    let dir = std::path::Path::new(VOICE_DIR);
+    let dest = dir.join(&name);
+    let tmp = dir.join(format!(".{name}.tmp"));
+    let write = std::fs::write(&tmp, &body)
+        .and_then(|()| {
+            // Keep it world-readable so the firmware's player can read it.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
+            }
+            std::fs::rename(&tmp, &dest)
+        })
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e
+        });
+    match write {
+        Ok(()) => {
+            crate::log_info!("[b108gl] audio file replaced: {name} ({} bytes)", body.len());
+            axum::Json(json!({ "ok": true, "bytes": body.len() })).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("write failed: {e}"),
+        )
+            .into_response(),
+    }
+}
+
+/// List the robot's saved (permanent) maps and which one is active.
+///
+/// `permanent-map` (7/5) is a JSON string `{"map_array":[{map_name, obj_name,
+/// map_id}, …]}`; `permanent-map-id` (7/6) is the active map's id.
+async fn maps_list(
+    axum::extract::State(tx): axum::extract::State<Transport>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let _ = tx.get_properties(&[(7, 5), (7, 6)]).await;
+    let current = tx.prop_i64(7, 6);
+    let maps: Vec<Json> = tx
+        .prop(7, 5)
+        .and_then(|v| match v {
+            Json::String(s) => serde_json::from_str::<Json>(&s).ok(),
+            other => Some(other),
+        })
+        .and_then(|j| j.get("map_array").and_then(Json::as_array).cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|m| {
+            let id = m.get("map_id")?.as_i64()?;
+            let name = m
+                .get("map_name")
+                .and_then(Json::as_str)
+                .unwrap_or("")
+                .to_string();
+            Some(json!({ "id": id, "name": name, "active": Some(id) == current }))
+        })
+        .collect();
+    axum::Json(json!({ "current": current, "maps": maps })).into_response()
+}
+
+/// Switch the active map. `action(7,3)` set-permanent-map takes the target map
+/// id in `permanent-map-id` (piid 6); the firmware
+/// (`arobot_dev_slam_set_permanent_map`) loads it and relocalizes.
+async fn maps_switch(
+    axum::extract::State(tx): axum::extract::State<Transport>,
+    crate::webserver::http::JsonBody(body): crate::webserver::http::JsonBody,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let Some(id) = body.get("id").and_then(Json::as_i64) else {
+        return (axum::http::StatusCode::BAD_REQUEST, "missing id").into_response();
+    };
+    match tx.action(7, 3, json!([{ "piid": 6, "value": id }])).await {
+        Ok(_) => {
+            crate::log_info!("[b108gl] switched active map -> {id}");
+            axum::Json(json!({ "ok": true, "id": id })).into_response()
+        }
+        Err(e) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
+    }
 }

@@ -14,7 +14,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::Value;
-use valetudo_types::map::{entity_type, LayerType, MapEntity, MapLayer, MapSize, ValetudoMap};
+use valetudo_types::map::{
+    entity_type, EntityClass, LayerType, MapEntity, MapLayer, MapSize, ValetudoMap,
+};
 use valetudo_types::MetaData;
 
 const MAP_DIR: &str = "/data/rusttest";
@@ -133,6 +135,72 @@ pub fn latest_mtime(dir: &Path) -> Option<std::time::SystemTime> {
 
 pub fn map_dir() -> &'static Path {
     Path::new(MAP_DIR)
+}
+
+/// Parse a captured clean-path object into segments of Valetudo-cm points.
+///
+/// Unlike the map raster, the path object is `base64(zlib(records))` (no
+/// `{"version","data":AES}` wrapper). Each 9-byte record is `[u8 type][i32-le
+/// x_mm][i32-le y_mm]`, type 2 = pen-up move (start a segment), 3 = line-to.
+/// Returns one flat `[x0,y0,x1,y1,…]` list (cm) per segment.
+fn parse_path(raw: &[u8]) -> Option<Vec<Vec<i64>>> {
+    // The map object is JSON; only the path object is raw base64.
+    if raw.first().copied() == Some(b'{') {
+        return None;
+    }
+    let text = std::str::from_utf8(raw).ok()?;
+    let data = inflate_zlib(&b64_decode(text))?;
+    if data.is_empty() || data.len() % 9 != 0 {
+        return None;
+    }
+    let cm = |v: i32| (v as f64 / 10.0).round() as i64;
+    let mut segments: Vec<Vec<i64>> = Vec::new();
+    for rec in data.chunks_exact(9) {
+        let t = rec[0];
+        if t != 2 && t != 3 {
+            return None; // not a path object
+        }
+        let x = cm(i32::from_le_bytes([rec[1], rec[2], rec[3], rec[4]]));
+        let y = cm(i32::from_le_bytes([rec[5], rec[6], rec[7], rec[8]]));
+        if t == 2 || segments.is_empty() {
+            segments.push(Vec::new()); // pen-up: start a new polyline
+        }
+        let seg = segments.last_mut().unwrap();
+        seg.push(x);
+        seg.push(y);
+    }
+    Some(segments)
+}
+
+/// The newest captured clean-path object, as `path` map entities (one per
+/// pen-up segment). Empty if none has been captured yet.
+pub fn load_latest_path_entities(dir: &Path) -> Vec<MapEntity> {
+    let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .filter(|(_, p)| p.extension().and_then(|e| e.to_str()) == Some("bin"))
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0)); // newest first
+    for (_, p) in files {
+        if let Some(segments) = std::fs::read(&p).ok().and_then(|b| parse_path(&b)) {
+            let mut out = Vec::new();
+            for seg in segments {
+                if seg.len() >= 4 {
+                    if let Ok(e) =
+                        MapEntity::new(EntityClass::Path, entity_type::PATH, seg, MetaData::new())
+                    {
+                        out.push(e);
+                    }
+                }
+            }
+            if !out.is_empty() {
+                return out;
+            }
+        }
+    }
+    Vec::new()
 }
 
 /// Local room-name overrides, keyed by grid_id (as a string). The robot's own
@@ -272,6 +340,10 @@ pub fn to_valetudo_map(j: &Value, pose: Option<(f64, f64, f64)>) -> Option<Valet
         e.meta_data.insert("angle".into(), deg.rem_euclid(360).into());
         entities.push(e);
     }
+
+    // The cleaning path (captured separately from the raster). Its points are
+    // absolute world-mm → cm, the same frame as the charger/robot entities.
+    entities.extend(load_latest_path_entities(map_dir()));
 
     let size = MapSize {
         x: (maxpx + 1) * pixel_size,
