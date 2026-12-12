@@ -190,11 +190,43 @@ fn resolve_static(root: &Path, uri_path: &str) -> Option<PathBuf> {
     Some(out)
 }
 
+/// The precompressed variants the client accepts, most-preferred first, as
+/// (filename suffix, `Content-Encoding` value). Empty if it accepts neither, in
+/// which case the identity file is served. Serving a file we compressed at build
+/// time costs the robot's weak CPU nothing — far cheaper than the on-the-fly
+/// `CompressionLayer`, which skips any response that already carries an encoding.
+fn accepted_encodings(req: &Request) -> &'static [(&'static str, &'static str)] {
+    let ae = req
+        .headers()
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let accepts = |enc: &str| {
+        ae.split(',').any(|part| {
+            let token = part.trim().split(';').next().unwrap_or("").trim();
+            token.eq_ignore_ascii_case(enc)
+        })
+    };
+    match (accepts("br"), accepts("gzip")) {
+        (true, true) => &[(".br", "br"), (".gz", "gzip")],
+        (true, false) => &[(".br", "br")],
+        (false, true) => &[(".gz", "gzip")],
+        (false, false) => &[],
+    }
+}
+
 /// Builds a static-file response with content-based revalidation: a strong
 /// `ETag` plus `Cache-Control: no-cache`, so a reload is a cheap `304` instead
 /// of re-downloading the (large) asset — correct even though the frontend's
-/// file names carry no content hash.
-fn static_response(content: Vec<u8>, path: &Path, if_none_match: Option<&HeaderValue>) -> Response {
+/// file names carry no content hash. `encoding` is set when `content` is the
+/// precompressed form of the resource at `path` (the `ETag` then hashes the
+/// compressed bytes, which is a valid per-representation tag).
+fn static_response(
+    content: Vec<u8>,
+    path: &Path,
+    encoding: Option<&'static str>,
+    if_none_match: Option<&HeaderValue>,
+) -> Response {
     let tag = format!("\"{:08x}-{}\"", crc32fast::hash(&content), content.len());
     // The compression layer may re-tag the body as weak (`W/"…"`); match either.
     let matches = if_none_match
@@ -203,13 +235,18 @@ fn static_response(content: Vec<u8>, path: &Path, if_none_match: Option<&HeaderV
 
     let etag = HeaderValue::from_str(&tag).ok();
     let no_cache = HeaderValue::from_static("no-cache");
+    let vary = HeaderValue::from_static("accept-encoding");
     if matches {
         let mut res = Response::new(axum::body::Body::empty());
         *res.status_mut() = StatusCode::NOT_MODIFIED;
+        let h = res.headers_mut();
         if let Some(etag) = etag {
-            res.headers_mut().insert(header::ETAG, etag);
+            h.insert(header::ETAG, etag);
         }
-        res.headers_mut().insert(header::CACHE_CONTROL, no_cache);
+        h.insert(header::CACHE_CONTROL, no_cache);
+        if encoding.is_some() {
+            h.insert(header::VARY, vary);
+        }
         return res;
     }
     let mut res = Response::new(content.into());
@@ -218,6 +255,10 @@ fn static_response(content: Vec<u8>, path: &Path, if_none_match: Option<&HeaderV
         header::CONTENT_TYPE,
         HeaderValue::from_static(content_type(path)),
     );
+    if let Some(enc) = encoding {
+        h.insert(header::CONTENT_ENCODING, HeaderValue::from_static(enc));
+        h.insert(header::VARY, vary);
+    }
     if let Some(etag) = etag {
         h.insert(header::ETAG, etag);
     }
@@ -226,19 +267,29 @@ fn static_response(content: Vec<u8>, path: &Path, if_none_match: Option<&HeaderV
 }
 
 /// Serves the frontend from `VALETUDO_FRONTEND_PATH`; anything else is a 404.
+/// Prefers a build-time precompressed sibling (`<file>.br`, `<file>.gz`) the
+/// client accepts, falling back to the identity file.
 async fn static_or_not_found(req: Request) -> Response {
     if req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD {
         let inm = req.headers().get(header::IF_NONE_MATCH).cloned();
+        let accept = accepted_encodings(&req);
         if let Ok(root) = std::env::var(tools::env::FRONTEND_PATH) {
             if let Some(mut path) = resolve_static(Path::new(&root), req.uri().path()) {
                 if path.is_dir() {
                     path.push("index.html");
                 }
+                for &(suffix, enc) in accept {
+                    let mut os = path.clone().into_os_string();
+                    os.push(suffix);
+                    if let Ok(bytes) = tokio::fs::read(PathBuf::from(os)).await {
+                        return static_response(bytes, &path, Some(enc), inm.as_ref());
+                    }
+                }
                 if let Ok(bytes) = tokio::fs::read(&path).await {
-                    return static_response(bytes, &path, inm.as_ref());
+                    return static_response(bytes, &path, None, inm.as_ref());
                 }
             }
-        } else if let Some(res) = embedded_frontend(req.uri().path(), inm.as_ref()) {
+        } else if let Some(res) = embedded_frontend(req.uri().path(), accept, inm.as_ref()) {
             return res;
         }
     }
@@ -250,24 +301,45 @@ static FRONTEND: include_dir::Dir<'static> =
     include_dir::include_dir!("$CARGO_MANIFEST_DIR/../frontend/dist");
 
 /// A file of the frontend compiled into the binary; `/` is `index.html`.
+/// Prefers a build-time precompressed sibling the client accepts.
 #[cfg(feature = "embedded-frontend")]
-fn embedded_frontend(uri_path: &str, if_none_match: Option<&HeaderValue>) -> Option<Response> {
+fn embedded_frontend(
+    uri_path: &str,
+    accept: &[(&'static str, &'static str)],
+    if_none_match: Option<&HeaderValue>,
+) -> Option<Response> {
     let relative = uri_path.trim_start_matches('/');
     let relative = if relative.is_empty() {
         "index.html"
     } else {
         relative
     };
+    for &(suffix, enc) in accept {
+        let name = format!("{relative}{suffix}");
+        if let Some(file) = FRONTEND.get_file(name.as_str()) {
+            return Some(static_response(
+                file.contents().to_vec(),
+                Path::new(relative),
+                Some(enc),
+                if_none_match,
+            ));
+        }
+    }
     let file = FRONTEND.get_file(relative)?;
     Some(static_response(
         file.contents().to_vec(),
         Path::new(relative),
+        None,
         if_none_match,
     ))
 }
 
 #[cfg(not(feature = "embedded-frontend"))]
-fn embedded_frontend(_uri_path: &str, _if_none_match: Option<&HeaderValue>) -> Option<Response> {
+fn embedded_frontend(
+    _uri_path: &str,
+    _accept: &[(&'static str, &'static str)],
+    _if_none_match: Option<&HeaderValue>,
+) -> Option<Response> {
     None
 }
 
@@ -466,5 +538,26 @@ mod tests {
         assert!(constant_time_eq("valetudo", "valetudo"));
         assert!(!constant_time_eq("valetudo", "valetud"));
         assert!(!constant_time_eq("", "x"));
+    }
+
+    #[test]
+    fn precompressed_encoding_negotiation() {
+        let pick = |ae: Option<&str>| {
+            let mut b = axum::http::Request::builder().uri("/");
+            if let Some(v) = ae {
+                b = b.header(header::ACCEPT_ENCODING, v);
+            }
+            let req = b.body(axum::body::Body::empty()).unwrap();
+            accepted_encodings(&req)
+        };
+        // Brotli wins when offered; gzip is the fallback.
+        assert_eq!(pick(Some("gzip, deflate, br")), &[(".br", "br"), (".gz", "gzip")]);
+        assert_eq!(pick(Some("br")), &[(".br", "br")]);
+        assert_eq!(pick(Some("gzip")), &[(".gz", "gzip")]);
+        // A bare "gzip" token must not match inside "x-gzip"; and unknowns/none
+        // fall through to the identity file.
+        assert!(pick(Some("x-gzip")).is_empty());
+        assert!(pick(Some("deflate")).is_empty());
+        assert!(pick(None).is_empty());
     }
 }
