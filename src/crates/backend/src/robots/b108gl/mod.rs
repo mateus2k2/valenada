@@ -518,73 +518,20 @@ async fn camera_frame(axum::extract::RawQuery(query): axum::extract::RawQuery) -
     }
 }
 
-/// On-demand "active mode": while the robot is docked, SLAM parks the cameras
-/// (no DMA), so a viewer would see black. When one connects and the cameras are
-/// parked, we stop SLAM and run `vkeep` to force streaming (the r8frame hook
-/// then delivers frames); the last viewer to leave restores SLAM. While the
-/// robot is navigating the cameras already stream, so we leave SLAM alone.
+// Camera streaming no longer touches SLAM. Earlier builds stopped SLAM and ran
+// `vkeep` to own V4L2 for a brighter image — but that disabled navigation while
+// viewing, and if the daemon died or the robot rebooted mid-stream, vkeep was
+// left orphaned and SLAM stopped, so the robot ignored every input, including
+// the physical button. The camera now just reads the frames SLAM's own capture
+// already produces (via the r8frame hook), so navigation is never affected.
+// Trade-off: frames may be darker, since SLAM keeps control of the exposure.
 mod active_cam {
-    use std::process::{Child, Command, Stdio};
-    use std::sync::Mutex;
+    /// No-op: kept so the stream thread's call site stays unchanged.
+    pub fn acquire() {}
+    /// No-op counterpart to [`acquire`]; the camera never stops SLAM now.
+    pub fn release() {}
 
-    struct St {
-        count: usize,
-        vkeep: Option<Child>,
-        engaged: bool,
-    }
-    static ST: Mutex<St> = Mutex::new(St {
-        count: 0,
-        vkeep: None,
-        engaged: false,
-    });
-
-    pub fn acquire() {
-        let mut st = ST.lock().unwrap();
-        st.count += 1;
-        // Always take the cameras over with vkeep while viewing: SLAM otherwise
-        // keeps the exposure near-zero (black feed) and we can't override it
-        // reliably. The camera only lives on the manual-control page, so the user
-        // isn't auto-cleaning; SLAM is restored on disconnect.
-        if st.count == 1 && !st.engaged {
-            // Stop SLAM so vkeep can own V4L2 (watchdog-safe: SLAM restarts).
-            let _ = Command::new("sh")
-                .arg("-c")
-                .arg(
-                    "daemon -C ctl -s hoslam -c stop -t 5 >/dev/null 2>&1; \
-                     n=0; while pidof demo_rplidar >/dev/null 2>&1 && [ $n -lt 8 ]; do sleep 1; n=$((n+1)); done; \
-                     pidof demo_rplidar >/dev/null 2>&1 && killall demo_rplidar 2>/dev/null; sleep 1",
-                )
-                .status();
-            st.vkeep = Command::new("/data/rusttest/vkeep")
-                .args(["/dev/video0", "/dev/video1"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .ok();
-            st.engaged = true;
-            crate::log_info!("[b108gl] camera active mode ON (vkeep streaming)");
-        }
-    }
-
-    pub fn release() {
-        let mut st = ST.lock().unwrap();
-        st.count = st.count.saturating_sub(1);
-        if st.count == 0 && st.engaged {
-            if let Some(mut ch) = st.vkeep.take() {
-                let _ = ch.kill();
-                let _ = ch.wait();
-            }
-            let _ = Command::new("sh")
-                .arg("-c")
-                .arg("sleep 1; daemon -C ctl -s hoslam -c start -t 5 >/dev/null 2>&1")
-                .status();
-            st.engaged = false;
-            crate::log_info!("[b108gl] camera active mode OFF (SLAM restored)");
-        }
-    }
-
-    /// Releases active mode when the stream thread ends (disconnect or panic).
+    /// Formerly restored SLAM when the stream ended; now a no-op.
     pub struct Guard;
     impl Drop for Guard {
         fn drop(&mut self) {
