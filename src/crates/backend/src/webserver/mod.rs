@@ -9,6 +9,7 @@ pub mod ntp_client_router;
 pub mod robot_router;
 pub mod ssdp_router;
 pub mod sse;
+pub mod swagger;
 pub mod system_router;
 pub mod timer_router;
 pub mod updater_router;
@@ -389,6 +390,21 @@ async fn trim_trailing_slash(mut req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
+/// `GET /swagger` — the Swagger UI page (loads swagger-ui from a CDN).
+async fn swagger_ui() -> Response {
+    http::html(StatusCode::OK, swagger::SWAGGER_HTML.into())
+}
+
+/// `GET /swagger/openapi.json` — the generated OpenAPI 3.0 document.
+async fn swagger_spec() -> Response {
+    use axum::response::IntoResponse;
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        swagger::openapi_json(),
+    )
+        .into_response()
+}
+
 pub struct WebServer {
     shutdown: Arc<Notify>,
     task: tokio::task::JoinHandle<()>,
@@ -418,6 +434,10 @@ pub fn build_router(app: AppState) -> (Router, Arc<robot_router::RobotSseHubs>, 
     if let Some(extra) = app.robot.extra_routes() {
         api = api.merge(extra);
     }
+    // Swagger UI + the generated OpenAPI document.
+    api = api
+        .route("/swagger", axum::routing::get(swagger_ui))
+        .route("/swagger/openapi.json", axum::routing::get(swagger_spec));
     let authenticated = api
         .fallback(static_or_not_found)
         .method_not_allowed_fallback(no_such_route)
