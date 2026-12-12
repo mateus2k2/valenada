@@ -518,24 +518,149 @@ async fn camera_frame(axum::extract::RawQuery(query): axum::extract::RawQuery) -
     }
 }
 
-// Camera streaming no longer touches SLAM. Earlier builds stopped SLAM and ran
-// `vkeep` to own V4L2 for a brighter image — but that disabled navigation while
-// viewing, and if the daemon died or the robot rebooted mid-stream, vkeep was
-// left orphaned and SLAM stopped, so the robot ignored every input, including
-// the physical button. The camera now just reads the frames SLAM's own capture
-// already produces (via the r8frame hook), so navigation is never affected.
-// Trade-off: frames may be darker, since SLAM keeps control of the exposure.
+// Camera "active mode", made crash-safe. The cameras only produce frames while
+// SLAM is actively capturing (navigating/cleaning); docked or in manual mode
+// they're parked, so a viewer sees nothing. To show a feed then we must take the
+// cameras from SLAM (stop SLAM + run `vkeep`), which leaves navigation down while
+// engaged. An earlier version of this did so unconditionally and, when the daemon
+// died mid-stream, left vkeep orphaned and SLAM stopped — bricking the robot. So
+// now:
+//   * engage ONLY when the cameras are actually parked — never during a clean
+//     (then they already stream and we just read those frames, Mode::Passive);
+//   * a watchdog force-restores SLAM if the stream stalls or a release is missed,
+//     so SLAM can never be left stopped indefinitely;
+//   * launch.sh also reconciles on every daemon (re)start.
 mod active_cam {
-    /// No-op: kept so the stream thread's call site stays unchanged.
-    pub fn acquire() {}
-    /// No-op counterpart to [`acquire`]; the camera never stops SLAM now.
-    pub fn release() {}
+    use super::camera;
+    use std::process::{Child, Command, Stdio};
+    use std::sync::{Mutex, Once};
+    use std::time::{Duration, Instant};
 
-    /// Formerly restored SLAM when the stream ended; now a no-op.
+    #[derive(PartialEq, Clone, Copy)]
+    enum Mode {
+        Idle,    // not engaged
+        Passive, // SLAM already streaming; we touched nothing
+        Active,  // we stopped SLAM and run vkeep
+    }
+
+    struct St {
+        count: usize,
+        vkeep: Option<Child>,
+        mode: Mode,
+        last_frame: Option<Instant>,
+    }
+    static ST: Mutex<St> = Mutex::new(St {
+        count: 0,
+        vkeep: None,
+        mode: Mode::Idle,
+        last_frame: None,
+    });
+    static WATCHDOG: Once = Once::new();
+
+    fn stop_slam_run_vkeep() -> Option<Child> {
+        // Stop SLAM so vkeep can own V4L2 (watchdog-safe: SLAM is restarted).
+        let _ = Command::new("sh")
+            .arg("-c")
+            .arg(
+                "daemon -C ctl -s hoslam -c stop -t 5 >/dev/null 2>&1; \
+                 n=0; while pidof demo_rplidar >/dev/null 2>&1 && [ $n -lt 8 ]; do sleep 1; n=$((n+1)); done; \
+                 pidof demo_rplidar >/dev/null 2>&1 && killall demo_rplidar 2>/dev/null; sleep 1",
+            )
+            .status();
+        Command::new("/data/rusttest/vkeep")
+            .args(["/dev/video0", "/dev/video1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()
+    }
+
+    fn restart_slam() {
+        let _ = Command::new("sh")
+            .arg("-c")
+            .arg("sleep 1; daemon -C ctl -s hoslam -c start -t 5 >/dev/null 2>&1")
+            .status();
+    }
+
+    /// Tears down whatever is engaged (caller holds the lock).
+    fn disengage(st: &mut St) {
+        if let Some(mut ch) = st.vkeep.take() {
+            let _ = ch.kill();
+            let _ = ch.wait();
+        }
+        let was_active = st.mode == Mode::Active;
+        st.mode = Mode::Idle;
+        st.last_frame = None;
+        if was_active {
+            restart_slam();
+            crate::log_info!("[b108gl] camera active mode OFF (SLAM restored)");
+        }
+    }
+
+    pub fn acquire() {
+        WATCHDOG.call_once(|| {
+            std::thread::spawn(watchdog);
+        });
+        let mut st = ST.lock().unwrap();
+        st.count += 1;
+        if st.count == 1 && st.mode == Mode::Idle {
+            if camera::cameras_streaming() {
+                // A clean is in progress: SLAM already feeds the cameras. Leave
+                // it running and just read those frames.
+                st.mode = Mode::Passive;
+            } else {
+                // Docked / manual: cameras parked. Take them over.
+                st.vkeep = stop_slam_run_vkeep();
+                st.mode = Mode::Active;
+                crate::log_info!("[b108gl] camera active mode ON (vkeep streaming)");
+            }
+            st.last_frame = Some(Instant::now());
+        }
+    }
+
+    /// Called by the stream loop for every frame read, so the watchdog can tell
+    /// a live stream from a stalled one.
+    pub fn heartbeat() {
+        let mut st = ST.lock().unwrap();
+        if st.mode != Mode::Idle {
+            st.last_frame = Some(Instant::now());
+        }
+    }
+
+    pub fn release() {
+        let mut st = ST.lock().unwrap();
+        st.count = st.count.saturating_sub(1);
+        if st.count == 0 && st.mode != Mode::Idle {
+            disengage(&mut st);
+        }
+    }
+
+    /// Restores SLAM when the stream thread ends (disconnect or panic).
     pub struct Guard;
     impl Drop for Guard {
         fn drop(&mut self) {
             release();
+        }
+    }
+
+    /// Backstop: if active mode is engaged but the stream stalled (no frames for
+    /// a while, or the refcount hit zero without a release), force SLAM back —
+    /// so SLAM can never be left stopped indefinitely.
+    fn watchdog() {
+        loop {
+            std::thread::sleep(Duration::from_secs(5));
+            let mut st = ST.lock().unwrap();
+            if st.mode == Mode::Active {
+                let stalled = st.count == 0
+                    || st
+                        .last_frame
+                        .map_or(true, |t| t.elapsed() > Duration::from_secs(20));
+                if stalled {
+                    crate::log_warn!("[b108gl] camera watchdog: stream stalled, restoring SLAM");
+                    disengage(&mut st);
+                }
+            }
         }
     }
 }
@@ -601,6 +726,9 @@ async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) 
                     camera::set_brightness(exposure, gain);
                 }
                 if let Some(luma) = kcam.next(interval_ms) {
+                    // A frame arrived: the camera is live. Tell the watchdog so it
+                    // doesn't mistake an active stream for a stalled one.
+                    active_cam::heartbeat();
                     // These cameras alternate a lit frame with a near-blank one
                     // (structured-light pulse). Prefer frames that carry real
                     // signal and drop the blank ones so the view doesn't flicker
@@ -634,6 +762,7 @@ async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) 
             if let Ok(jpg) = camera::grab_jpeg_stream(
                 &mut f, &c, cam, quality, true, scale, gamma, &mut tk, mmio.as_ref(),
             ) {
+                active_cam::heartbeat();
                 if !send(jpg) {
                     break;
                 }
