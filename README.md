@@ -49,30 +49,45 @@ MQTT/Home Assistant, and renders the vacuum's own app-quality map, all on your L
 │       ├── backend/     ← MIOT transport, robot/capabilities, web server, MQTT, map
 │       ├── frontend/    ← the web UI (Leptos/WASM)
 │       └── types/       ← shared Valetudo-compatible types
-├── cli/            ← rooting + image tooling (produces a rooted/baked NAND image),
-│                     plus flashing, recon (UART), and token-extraction utilities
-├── install/        ← on-robot installer: deploy + configure the daemon (per-model)
-└── uteis/          ← supporting tools: the r8frame kernel module, vkeep (camera
-                      streamer), RE artifacts
+├── cli/            ← host-side rooting + image tooling (produces a rooted NAND
+│   │                 image you reflash), organised per robot model
+│   ├── bin/             ← the `valenada` dispatcher (`valenada <model> <cmd>`)
+│   ├── robots/<model>/  ← model-specific root/image builder (e.g. b108gl)
+│   └── tools/           ← shared flashing, recon (UART), token-extraction utilities
+└── install/        ← on-robot installer, per model
+    ├── install.sh       ← `install.sh <model> <build-dir> <robot-ip>`
+    ├── common/          ← shared adb/ssh deploy helpers
+    └── robots/<model>/  ← deploy steps + system files (launcher, boot hook, config)
 ```
 
-> **Not in git** (gitignored): build outputs (`src/target`), the agent's working
-> `memory/`, pulled vendor firmware binaries, the Xiaomi APK, and anything holding
-> this unit's device token / keys / IP. All per-device secrets are read from the
-> robot at runtime — none are committed.
+The structure is **per robot model** throughout: adding a second vacuum means a
+new `cli/robots/<model>/` and `install/robots/<model>/`, leaving `b108gl`
+untouched. Reverse-engineering artifacts, the `r8frame` kernel-module source and
+the `vkeep` camera streamer are kept **outside this repo** (build tooling, not the
+daemon); their build steps are documented in the
+[Camera](https://github.com/mateus2k2/valenada/wiki/Camera) and
+[Reverse Engineering](https://github.com/mateus2k2/valenada/wiki/Reverse-Engineering)
+wiki pages.
+
+> **Not in git** (gitignored): build outputs (`src/target`), kernel-module
+> byproducts, pulled vendor firmware binaries, the Xiaomi APK, and anything
+> holding this unit's device token / keys / IP. All per-device secrets are read
+> from the robot at runtime — none are committed.
 
 ---
 
 ## Quick start
 
-1. **Root the robot** — dump the NAND, patch it with the CLI, reflash. See
+1. **Root the robot** — dump the NAND, patch it with the CLI, reflash:
+   `valenada b108gl build <stock_dump.bin> <rooted_dump.bin>`. See
    [Rooting the S20+](https://github.com/mateus2k2/valenada/wiki/Rooting-the-S20-Plus)
    and [`cli/`](cli). You end up with `adb`/`ssh root@<robot-ip>`.
 2. **Build the daemon** — Rust cross-compiled to ARMv7 (glibc 2.23) + the WASM
    frontend. See
    [Architecture](https://github.com/mateus2k2/valenada/wiki/Architecture).
 3. **Install it** — `install/install.sh b108gl <build-dir> <robot-ip>` deploys
-   the binary, camera module, boot hook and config. See [`install/`](install).
+   the binary, camera module, boot hook and config. See [`install/`](install)
+   and [Installer](https://github.com/mateus2k2/valenada/wiki/Installer).
 4. Open `http://<robot-ip>:8080/`, point the config at your MQTT broker, add the
    MQTT vacuum to Home Assistant.
 
