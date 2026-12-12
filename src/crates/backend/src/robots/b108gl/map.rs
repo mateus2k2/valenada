@@ -246,59 +246,14 @@ pub fn set_map_name(id: i64, name: &str) -> Result<(), String> {
     std::fs::write(map_dir().join("mapnames.json"), data).map_err(|e| e.to_string())
 }
 
-/// Resolve a Xiaomi map index (the id Valenada shows, e.g. 1/2) to the internal
-/// SLAM map id (e.g. 6/7) by reading the firmware's maplist cache.
-pub fn map_id_for_index(index: i64) -> Option<i64> {
-    let s = std::fs::read_to_string("/data/mi_robot/maplist_config").ok()?;
-    let j: Value = serde_json::from_str(&s).ok()?;
-    for m in j.get("map_info")?.as_array()? {
-        if m.get("index").and_then(Value::as_i64) == Some(index) {
-            return m.get("map_id").and_then(Value::as_i64);
-        }
-    }
-    None
-}
-
-/// Send the firmware's own "set map name" command to `demo_rplidar` (SLAM) over
-/// the SysV message queue it listens on — replicates
-/// `arobot_dev_slam_rp_cmd_set_map_name` in `wifi_app_server`. This renames the
-/// map AUTHORITATIVELY: SLAM writes the name into `/data/hoslam/MAP_<id>`, so it
-/// persists and is visible to the Xiaomi app. The maplist cache (what MIOT 7/5
-/// serves) only regenerates on the next reboot/map-op, so callers also keep a
-/// local override for instant display. `map_id` is the internal SLAM id (see
-/// [`map_id_for_index`]). Queue: `ftok("/", 14)`; message `mtype 70`, `mtext` =
-/// `{u32 cmd=76, u32 0, u32 map_id, char name[64]}`.
-pub fn slam_set_map_name(map_id: i64, name: &str) -> Result<(), String> {
-    #[repr(C)]
-    struct Msg {
-        mtype: libc::c_long,
-        mtext: [u8; 76],
-    }
-    let path = std::ffi::CString::new("/").map_err(|e| e.to_string())?;
-    unsafe {
-        let key = libc::ftok(path.as_ptr(), 14);
-        if key == -1 {
-            return Err("ftok failed".into());
-        }
-        let q = libc::msgget(key, 0o666);
-        if q == -1 {
-            return Err("msgget failed (slam queue not present)".into());
-        }
-        let mut m = Msg {
-            mtype: 70,
-            mtext: [0u8; 76],
-        };
-        m.mtext[0..4].copy_from_slice(&76u32.to_le_bytes()); // cmd id
-        m.mtext[8..12].copy_from_slice(&(map_id as u32).to_le_bytes());
-        let nb = name.as_bytes();
-        let n = nb.len().min(63);
-        m.mtext[12..12 + n].copy_from_slice(&nb[..n]); // null-terminated by zero-init
-        if libc::msgsnd(q, &m as *const _ as *const libc::c_void, 76, 0) == -1 {
-            return Err("msgsnd failed".into());
-        }
-    }
-    Ok(())
-}
+// Note: a saved map can also be renamed directly via the firmware's own
+// `set-map-name` MIOT action (service 7 / action 6, in="params"): piid 1 is a
+// JSON string `{"map_id":<xiaomi-index>,"map_name":"<name>"}`. That runs the full
+// firmware path (SLAM write of /data/hoslam/MAP_<id> + maplist-cache regen), so
+// it's persistent, Xiaomi-app-visible, and shows immediately — see `maps_rename`
+// in mod.rs. (Earlier commit 52576a5 drove SLAM command #76 over a SysV message
+// queue directly; that worked but needed a reboot to refresh the cache, so the
+// MIOT action supersedes it. Room names have no such action and stay local.)
 
 /// Convert a decoded map object into a [`ValetudoMap`]. `pose` is the live robot
 /// pose `(x_mm, y_mm, angle_deg)`, if known.

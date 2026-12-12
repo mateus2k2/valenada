@@ -830,15 +830,13 @@ async fn maps_list(
     axum::Json(json!({ "current": current, "maps": maps })).into_response()
 }
 
-/// Rename a saved map for real, via the firmware's own path: send SLAM command
-/// #76 (`map::slam_set_map_name`) over the message queue `demo_rplidar` listens
-/// on, which writes the name into `/data/hoslam/MAP_<id>` — persistent and
-/// visible to the Xiaomi app. We ALSO set the local display-name override,
-/// because the firmware's maplist cache (MIOT 7/5) only regenerates on the next
-/// reboot/map-op, so the override makes the new name show in Valenada instantly
-/// (and is the fallback if the SLAM queue isn't available). Body
-/// `{ "id": <i64>, "name": <string> }`; an empty name clears it.
+/// Rename a saved map via the firmware's own `set-map-name` MIOT action (7/6),
+/// which does the full firmware rename (writes `/data/hoslam/MAP_<id>` and
+/// regenerates the maplist cache) — persistent, Xiaomi-app-visible, and shows
+/// immediately. Falls back to a local display-name override if the action fails.
+/// Body `{ "id": <i64>, "name": <string> }`; an empty name clears it.
 async fn maps_rename(
+    axum::extract::State(tx): axum::extract::State<Transport>,
     crate::webserver::http::JsonBody(body): crate::webserver::http::JsonBody,
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
@@ -847,29 +845,31 @@ async fn maps_rename(
     };
     let name = body.get("name").and_then(Json::as_str).unwrap_or("");
 
-    // Real, persistent rename through SLAM (best-effort; needs the internal map id).
-    let persisted = match map::map_id_for_index(id) {
-        Some(map_id) => match map::slam_set_map_name(map_id, name) {
-            Ok(()) => {
-                crate::log_info!("[b108gl] slam rename map_id={map_id} (index {id}) -> {name:?}");
-                true
-            }
-            Err(e) => {
-                crate::log_warn!("[b108gl] slam rename (index {id}) failed: {e}");
-                false
-            }
-        },
-        None => {
-            crate::log_warn!("[b108gl] slam rename: no map_id for index {id}");
-            false
-        }
-    };
+    // The firmware's set-map-name MIOT action (7/6, in="params"): piid 1 is a
+    // JSON STRING {"map_id":<index>,"map_name":"<name>"} (map_id there is the
+    // Xiaomi index = our list id). This runs the full firmware path (SLAM rename
+    // of /data/hoslam/MAP_<id> + maplist cache regen), so the name is persistent,
+    // visible to the Xiaomi app, and shows immediately.
+    let inner = json!({ "map_id": id, "map_name": name }).to_string();
+    let r = tx.action(7, 6, json!([{ "piid": 1, "value": inner }])).await;
+    crate::log_info!("[b108gl] maps_rename index {id} -> {name:?} via set-map-name: {r:?}");
 
-    // Local override for instant display (+ fallback when SLAM rename is unavailable).
-    match map::set_map_name(id, name) {
-        Ok(()) => axum::Json(json!({ "ok": true, "id": id, "name": name, "persisted": persisted }))
-            .into_response(),
-        Err(e) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
+    match r {
+        Ok(_) => {
+            // Firmware owns the name now; drop any stale local override.
+            let _ = map::set_map_name(id, "");
+            axum::Json(json!({ "ok": true, "id": id, "name": name, "via": "miot" }))
+                .into_response()
+        }
+        Err(e) => {
+            // Fallback: local display-name override (applied in maps_list).
+            crate::log_warn!("[b108gl] set-map-name action failed ({e}); using local override");
+            match map::set_map_name(id, name) {
+                Ok(()) => axum::Json(json!({ "ok": true, "id": id, "name": name, "via": "local" }))
+                    .into_response(),
+                Err(e2) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e2).into_response(),
+            }
+        }
     }
 }
 
