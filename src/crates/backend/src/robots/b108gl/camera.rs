@@ -266,18 +266,13 @@ impl Mmio {
     /// The live DMA buffer's offset within our CMA region, or None when the reg
     /// reads outside it (idle/parked).
     pub fn dma_offset(&self) -> Option<usize> {
-        let v = self.raw_reg() as u64;
+        let v = unsafe {
+            std::ptr::read_volatile((self.ptr as *const u8).add(self.reg_off) as *const u32)
+        } as u64;
         if v >= REGION_BASE && v < REGION_BASE + REGION_LEN as u64 {
             Some((v - REGION_BASE) as usize)
         } else {
             None
-        }
-    }
-
-    /// Raw value of the "current DMA buffer" register.
-    pub fn raw_reg(&self) -> u32 {
-        unsafe {
-            std::ptr::read_volatile((self.ptr as *const u8).add(self.reg_off) as *const u32)
         }
     }
 }
@@ -288,31 +283,6 @@ impl Drop for Mmio {
             libc::munmap(self.ptr, self.len);
         }
     }
-}
-
-/// Whether the cameras are *actively* DMA-streaming right now — i.e. SLAM is
-/// capturing (robot navigating/cleaning), so it already owns and feeds them —
-/// versus parked (docked / manual mode). A single register read can't tell the
-/// two apart: a parked controller leaves the last buffer address sitting in the
-/// register. So we sample the "current DMA buffer" register briefly and report
-/// streaming only if it actually advances. Best-effort: if the register can't be
-/// read we report `false` (parked), which only risks engaging active mode
-/// unnecessarily, never silently stopping SLAM during a real clean.
-pub fn cameras_streaming() -> bool {
-    let mmios: Vec<Mmio> = [0u8, 1u8].iter().filter_map(|&n| Mmio::open(n)).collect();
-    if mmios.is_empty() {
-        return false;
-    }
-    let base: Vec<u32> = mmios.iter().map(|m| m.raw_reg()).collect();
-    // Up to ~400 ms; a live stream (even at ~5 fps) advances the register well
-    // within that, a parked one never does.
-    for _ in 0..5 {
-        std::thread::sleep(std::time::Duration::from_millis(80));
-        if mmios.iter().enumerate().any(|(i, m)| m.raw_reg() != base[i]) {
-            return true;
-        }
-    }
-    false
 }
 
 /// Fast streaming grab: read ONLY the ring span around the live DMA buffer (the
