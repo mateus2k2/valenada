@@ -34,6 +34,17 @@ if pidof valetudo >/dev/null 2>&1; then
     exit 0
 fi
 
+# Self-heal the camera/SLAM state before (re)starting the daemon. Viewing the
+# live camera runs vkeep, which STOPS SLAM (navigation) to own the V4L2 devices.
+# If the daemon died or the robot rebooted while the camera was active, vkeep can
+# be left orphaned and SLAM stopped — the robot then ignores ALL input, even the
+# physical button. We only get here when no valetudo is running, so it is safe to
+# reconcile: kill any stray vkeep and bring SLAM back if it is down.
+killall vkeep 2>/dev/null && echo "[launch] killed orphan vkeep"
+if ! pidof demo_rplidar >/dev/null 2>&1; then
+    daemon -C ctl -s hoslam -c start >/dev/null 2>&1 && echo "[launch] restarted SLAM (hoslam was down)"
+fi
+
 # Keep the Xiaomi cloud + OTA blocked via the hosts redirect (harmless if set).
 if [ -f /data/etc/hosts ] && ! grep -q ot.io.mi.com /etc/hosts 2>/dev/null; then
     mount --bind /data/etc/hosts /etc/hosts && echo "[launch] hosts bound"
