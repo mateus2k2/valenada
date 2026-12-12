@@ -434,6 +434,12 @@ pub trait ValetudoRobot: Send + Sync + 'static {
     fn native_timers(&self) -> Option<std::sync::Arc<dyn native_timers::NativeTimerBackend>> {
         None
     }
+
+    /// One-time migration hook, run at startup: a robot whose timers used to
+    /// fire natively can move them into the Valenada config store (now run by
+    /// the built-in scheduler) and delete them from the robot so they are not
+    /// executed twice. Default: nothing to migrate.
+    async fn adopt_native_timers(&self, _config: &Arc<crate::config::Configuration>) {}
 }
 
 #[cfg(test)]

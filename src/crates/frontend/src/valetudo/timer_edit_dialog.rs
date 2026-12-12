@@ -9,8 +9,9 @@
 
 use super::timer_logic::{
     action_label, add_segment, convert_timer, custom_order, is_valid_action, iteration_label,
-    iterations, label_from_input, parse_time_input, pre_action_label, pre_action_value,
-    remove_segment, segment_ids, segment_label, set_custom_order, set_iterations, set_pre_action,
+    iterations, label_from_input, move_segment, parse_time_input, pre_action_label,
+    pre_action_value, remove_segment, segment_ids, segment_label, set_custom_order,
+    set_iterations, set_pre_action,
     time_label, toggle_weekday, MAX_LABEL_LENGTH, WEEKDAYS,
 };
 use super::timers::timezone_offset;
@@ -143,6 +144,8 @@ fn SegmentCleanupControls(edit: RwSignal<Timer>) -> impl IntoView {
     let update = move |change: &dyn Fn(&mut JsonMap<String, valetudo_types::Json>)| {
         edit.update(|timer| change(&mut timer.action.params));
     };
+    // Index of the selected segment currently being dragged (drag-to-reorder).
+    let dragging = RwSignal::new(None::<usize>);
 
     view! {
         {move || {
@@ -233,10 +236,27 @@ fn SegmentCleanupControls(edit: RwSignal<Timer>) -> impl IntoView {
                     <span class="timer-segments-header">"Selected segments"</span>
                     {selected
                         .into_iter()
-                        .map(|(id, label)| {
+                        .enumerate()
+                        .map(|(index, (id, label))| {
                             view! {
-                                <div class="timer-segment">
-                                    <span>{label}</span>
+                                <div
+                                    class="timer-segment timer-segment-draggable"
+                                    draggable="true"
+                                    on:dragstart=move |_| dragging.set(Some(index))
+                                    on:dragend=move |_| dragging.set(None)
+                                    on:dragover=move |ev: web_sys::DragEvent| ev.prevent_default()
+                                    on:drop=move |ev: web_sys::DragEvent| {
+                                        ev.prevent_default();
+                                        if let Some(from) = dragging.get_untracked() {
+                                            update(&|params| move_segment(params, from, index));
+                                        }
+                                        dragging.set(None);
+                                    }
+                                >
+                                    <span class="timer-segment-handle" title="Drag to reorder">
+                                        <IconView icon=Icon::Menu/>
+                                    </span>
+                                    <span class="timer-segment-label">{label}</span>
                                     <button
                                         class="icon-button"
                                         aria-label="remove"

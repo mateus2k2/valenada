@@ -198,6 +198,19 @@ pub fn remove_segment(params: &mut JsonMap<String, Json>, id: &str) {
     set_segment_ids(params, ids);
 }
 
+/// Moves the selected segment at position `from` to position `to`
+/// (drag-and-drop reorder). The order is the cleaning order when "custom order"
+/// is on.
+pub fn move_segment(params: &mut JsonMap<String, Json>, from: usize, to: usize) {
+    let mut ids = segment_ids(params);
+    if from >= ids.len() || to >= ids.len() || from == to {
+        return;
+    }
+    let id = ids.remove(from);
+    ids.insert(to, id);
+    set_segment_ids(params, ids);
+}
+
 pub fn set_iterations(params: &mut JsonMap<String, Json>, iterations: u64) {
     params.insert("iterations".to_owned(), Json::from(iterations));
 }

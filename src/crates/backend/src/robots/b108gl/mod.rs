@@ -441,10 +441,56 @@ impl ValetudoRobot for B108glValetudoRobot {
         )
     }
 
-    /// The robot's own `order_config` scheduler backs the Valetudo timer API,
-    /// so schedules fire from the RTC — offline and across reboots.
-    fn native_timers(&self) -> Option<Arc<dyn crate::core::native_timers::NativeTimerBackend>> {
-        Some(timers::B108glNativeTimers::new(self.transport.clone()))
+    // Timers are run by Valenada's own scheduler (config-backed), not the robot:
+    // `native_timers()` is left as the default `None`. The robot's native timers
+    // are migrated into the config store and deleted from the robot once, by
+    // `adopt_native_timers` below, so they never double-fire.
+
+    /// One-time: move the robot's `order_config` timers into the Valenada config
+    /// store (run by the scheduler) and delete them from the robot.
+    async fn adopt_native_timers(&self, config: &Arc<Configuration>) {
+        use crate::core::native_timers::NativeTimerBackend;
+        use serde_json::{Map, Value as Json};
+        if config.get("timersMigratedFromRobot") == Json::Bool(true) {
+            return;
+        }
+        // Defer until the control link is up AND the robot has actually reported
+        // its order-clean schedule (siid6/piid5). Otherwise an empty read looks
+        // like "no timers" and would finish the migration prematurely, leaving
+        // the robot's timers in place.
+        if !self.transport.connected() {
+            return;
+        }
+        let _ = self.transport.get_properties(&[(6, 5)]).await;
+        if self.transport.prop(6, 5).is_none() {
+            crate::log_debug!("[b108gl] timer migration deferred (order-clean not reported yet)");
+            return;
+        }
+        let native = timers::B108glNativeTimers::new(self.transport.clone());
+        let robot_timers = native.list().await.unwrap_or_default();
+        if !robot_timers.is_empty() {
+            let mut cfg: Map<String, Json> = match config.get("timers") {
+                Json::Object(m) => m,
+                _ => Map::new(),
+            };
+            for (robot_id, timer) in &robot_timers {
+                let id = uuid::Uuid::new_v4().to_string();
+                let mut t = timer.clone();
+                if let Json::Object(o) = &mut t {
+                    o.insert("id".into(), Json::String(id.clone()));
+                }
+                cfg.insert(id, t);
+                if let Err(e) = native.delete(robot_id).await {
+                    crate::log_warn!("[b108gl] timer migration: deleting robot timer {robot_id}: {e}");
+                }
+            }
+            config.set("timers", Json::Object(cfg));
+            crate::log_info!(
+                "[b108gl] migrated {} timer(s) from the robot into Valenada and removed them from the robot",
+                robot_timers.len()
+            );
+        }
+        config.set("timersMigratedFromRobot", Json::Bool(true));
     }
 }
 

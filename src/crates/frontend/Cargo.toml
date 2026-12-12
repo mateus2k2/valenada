@@ -35,6 +35,8 @@ web-sys = { version = "0.3", features = [
     "KeyboardEvent", "Location", "MediaQueryList", "MessageEvent", "MouseEvent", "Navigator",
     "Performance", "PointerEvent", "ResizeObserver", "ResizeObserverEntry", "Storage",
     "TextMetrics", "Touch", "TouchEvent", "TouchList", "WheelEvent", "Window", "console",
+    # Drag-and-drop reorder of a timer's selected segments.
+    "DragEvent",
     # Map pages: carpet hatching, map export download.
     "Blob", "BlobPropertyBag", "CanvasPattern", "HtmlAnchorElement", "Url",
     # Audio-files page: upload a replacement clip.

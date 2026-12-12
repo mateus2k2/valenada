@@ -75,6 +75,24 @@ async fn run() -> Result<(), String> {
 
     robot.startup();
 
+    // One-time: migrate robot-native timers into Valenada's config store (run by
+    // the scheduler) and delete them from the robot, so they fire from Valenada
+    // and never double-execute. Retries until the control link is up; the robot
+    // sets a flag once done so this never repeats.
+    {
+        let robot = robot.clone();
+        let config = config.clone();
+        tokio::spawn(async move {
+            for _ in 0..40 {
+                if config.get("timersMigratedFromRobot") == serde_json::Value::Bool(true) {
+                    break;
+                }
+                robot.adopt_native_timers(&config).await;
+                tokio::time::sleep(Duration::from_secs(8)).await;
+            }
+        });
+    }
+
     let updater = Updater::new(
         config.clone(),
         robot.clone(),

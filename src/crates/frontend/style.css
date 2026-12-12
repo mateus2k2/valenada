@@ -1899,9 +1899,31 @@ code {
 .timer-segment {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 0.5rem;
     padding-left: 1rem;
     font-size: 0.875rem;
+}
+
+/* The label fills the row so the trailing button stays right-aligned (both the
+   available and selected lists). The drag handle keeps its natural width. */
+.timer-segment > span:not(.timer-segment-handle) {
+    flex: 1;
+}
+
+.timer-segment-handle {
+    display: inline-flex;
+    align-items: center;
+    margin-left: -0.5rem;
+    cursor: grab;
+    opacity: 0.55;
+}
+
+.timer-segment-draggable {
+    cursor: grab;
+}
+
+.timer-segment-draggable:active {
+    cursor: grabbing;
 }
 
 /* --- Updater ------------------------------------------------------------- */
