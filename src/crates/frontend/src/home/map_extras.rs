@@ -8,7 +8,7 @@ use super::obstacles::TappedObstacle;
 use crate::api::http;
 use crate::api::store::Query;
 use crate::api::types::ObstacleImagesProperties;
-use crate::components::{Dialog, IconView, InfoBox, Skeleton};
+use crate::components::{Dialog, IconView, InfoBox, Skeleton, Spinner};
 use crate::icons::Icon;
 use crate::map::zones::LiveMapMode;
 use crate::robot::camera_logic::{obstacle_image_path, placeholder_data_url};
@@ -79,6 +79,7 @@ pub fn LiveMapModeSwitcher(
 pub fn LongPressButton(
     class: &'static str,
     #[prop(into)] disabled: Signal<bool>,
+    #[prop(into, optional)] busy: Signal<bool>,
     on_click: Callback<()>,
     on_long_press: Callback<()>,
     children: Children,
@@ -134,6 +135,9 @@ pub fn LongPressButton(
             }
             on:contextmenu=move |event| event.prevent_default()
         >
+            <Show when=move || busy.get()>
+                <Spinner/>
+            </Show>
             {children()}
         </button>
     }

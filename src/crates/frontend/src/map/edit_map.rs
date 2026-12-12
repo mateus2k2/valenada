@@ -27,8 +27,10 @@ use crate::api::types::{
 use crate::components::{Dialog, HelpDialog, IconView, Spinner, TextField};
 use crate::home::logic::robot_status;
 use crate::icons::Icon;
+use super::colors::segment_id;
 use leptos::prelude::*;
 use std::sync::Arc;
+use std::time::Duration;
 use valetudo_types::map::ValetudoMap;
 
 type MapSignal = Signal<Option<Arc<ValetudoMap>>>;
@@ -237,6 +239,43 @@ fn SegmentActions(
         store.attributes.refetch();
         clear();
     };
+
+    // Join/split are slow: the robot only ACKs the request, then regenerates
+    // the map a few seconds later. `processing` keeps the triggering button's
+    // spinner (and the selection) alive until the new segmentation arrives — so
+    // the UI isn't silent while the robot works. A signature of the segment-id
+    // set tells us the regeneration landed (join removes an id, split adds one).
+    let processing = RwSignal::new(false);
+    let seg_signature = Memo::new(move |_| {
+        map.with(|m| {
+            m.as_ref().map(|m| {
+                let mut ids: Vec<String> =
+                    m.layers.iter().filter_map(|l| segment_id(l)).collect();
+                ids.sort();
+                ids
+            })
+        })
+    });
+    Effect::new(move |_| {
+        seg_signature.track();
+        if processing.get_untracked() {
+            processing.set(false);
+            clear();
+        }
+    });
+    // Like `done`, but holds the busy state until the map reflects the edit
+    // (or 25s, so a no-op edit can't spin forever). Keeps the selection so the
+    // button that triggered it stays on screen, spinning, meanwhile.
+    let done_structural = move |()| {
+        store.attributes.refetch();
+        processing.set(true);
+        set_timeout(
+            move || {
+                processing.try_set(false);
+            },
+            Duration::from_millis(25_000),
+        );
+    };
     let single_selection = move || {
         let selected = ui.selected_segments.get_untracked();
         (docked.get_untracked() && selected.len() == 1).then(|| selected[0].clone())
@@ -255,7 +294,7 @@ fn SegmentActions(
             joining,
             Capability::MapSegmentEdit.as_str(),
             async move { client::send_join_segments_command(&parameters).await },
-            done,
+            done_structural,
         );
     };
     let split = move |()| {
@@ -275,7 +314,7 @@ fn SegmentActions(
             splitting,
             Capability::MapSegmentEdit.as_str(),
             async move { client::send_split_segment_command(&parameters).await },
-            done,
+            done_structural,
         );
     };
     let rename = move || {
@@ -336,16 +375,20 @@ fn SegmentActions(
             icon=Icon::Join
             label=Signal::derive(move || names.with(|n| join_label(n)))
             shown=Signal::derive(move || buttons.get().join.is_some())
-            disabled=Signal::derive(move || joining.get() || buttons.get().join != Some(true))
-            busy=joining
+            disabled=Signal::derive(move || {
+                joining.get() || processing.get() || buttons.get().join != Some(true)
+            })
+            busy=Signal::derive(move || joining.get() || processing.get())
             on_click=join
         />
         <ActionButton
             icon=Icon::Cut
             label=Signal::derive(move || format!("Split {}", first_name()))
             shown=Signal::derive(move || buttons.get().split.is_some())
-            disabled=Signal::derive(move || splitting.get() || buttons.get().split != Some(true))
-            busy=splitting
+            disabled=Signal::derive(move || {
+                splitting.get() || processing.get() || buttons.get().split != Some(true)
+            })
+            busy=Signal::derive(move || splitting.get() || processing.get())
             on_click=split
         />
         <ActionButton

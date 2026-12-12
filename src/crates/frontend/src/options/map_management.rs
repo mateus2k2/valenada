@@ -6,13 +6,14 @@ use crate::api::client;
 use crate::api::store::{use_store, Query};
 use crate::api::types::Capability;
 use crate::components::{
-    ButtonListMenuItem, ConfirmationDialog, LinkListMenuItem, ListMenu, PaperContainer,
-    SpacerListMenuItem, ToggleSwitchListMenuItem,
+    ButtonListMenuItem, ConfirmationDialog, LinkListMenuItem, ListMenu, ListMenuItem,
+    PaperContainer, SpacerListMenuItem, ToggleSwitchListMenuItem,
 };
 use crate::icons::Icon;
 use crate::map::edit_logic::{map_export_file_name, map_export_json};
 use crate::map::help;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 use wasm_bindgen::{JsCast, JsValue};
 
 /// Offers `text` to the user as a file download.
@@ -67,6 +68,26 @@ pub fn MapManagement() -> impl IntoView {
 
     let mapping_pass_starting = RwSignal::new(false);
     let map_resetting = RwSignal::new(false);
+
+    // Multi-map (b108gl custom endpoint): the robot's saved maps, shown only
+    // when it keeps more than one. On robots without the endpoint this 404s and
+    // the section stays hidden.
+    let robot_maps = Query::new(client::fetch_robot_maps);
+    let switching_map = RwSignal::new(None::<i64>);
+    let switch_map = move |id: i64| {
+        switching_map.set(Some(id));
+        spawn_local(async move {
+            let result = client::switch_robot_map(id).await;
+            switching_map.set(None);
+            match result {
+                Ok(()) => {
+                    store.toast("Switched map", false);
+                    robot_maps.refetch();
+                }
+                Err(e) => store.toast(format!("Failed to switch map: {e}"), true),
+            }
+        });
+    };
 
     // The spectator map is for robots that stream their camera.
     let duststreaming_configuration =
@@ -219,6 +240,57 @@ pub fn MapManagement() -> impl IntoView {
                         }
                     })}
             </ListMenu>
+            {move || {
+                let data = robot_maps.data().unwrap_or_default();
+                (data.maps.len() >= 2)
+                    .then(|| {
+                        view! {
+                            <div class="list-menu-gap"></div>
+                            <ListMenu
+                                primary_header="Saved Maps"
+                                secondary_header="Switch between the maps the robot has stored (e.g. one per floor)"
+                            >
+                                {data
+                                    .maps
+                                    .into_iter()
+                                    .map(|m| {
+                                        let id = m.id;
+                                        let label = if m.name.trim().is_empty() {
+                                            format!("Map {id}")
+                                        } else {
+                                            m.name.clone()
+                                        };
+                                        if m.active {
+                                            view! {
+                                                <ListMenuItem
+                                                    icon=Icon::Map
+                                                    primary_label=label
+                                                >
+                                                    <span class="map-row-active">"Active"</span>
+                                                </ListMenuItem>
+                                            }
+                                                .into_any()
+                                        } else {
+                                            view! {
+                                                <ButtonListMenuItem
+                                                    icon=Icon::Map
+                                                    primary_label=label
+                                                    secondary_label="Switch to this map"
+                                                    button_label="Switch"
+                                                    loading=Signal::derive(move || {
+                                                        switching_map.get() == Some(id)
+                                                    })
+                                                    action=move |()| switch_map(id)
+                                                />
+                                            }
+                                                .into_any()
+                                        }
+                                    })
+                                    .collect_view()}
+                            </ListMenu>
+                        }
+                    })
+            }}
             <div class="list-menu-gap"></div>
             <ListMenu
                 primary_header="Map Utilities"

@@ -852,6 +852,7 @@ fn SegmentActions(ui: MapUi, on_clear: impl Fn() + Copy + Send + Sync + 'static)
         <LongPressButton
             class="btn map-action primary"
             disabled=Signal::derive(move || count() == 0 || executing.get() || !can_start.get())
+            busy=executing
             on_click=Callback::new(clean)
             on_long_press=Callback::new(show_help)
         >
@@ -925,6 +926,7 @@ fn ZoneActions(
         <LongPressButton
             class="btn map-action primary"
             disabled=Signal::derive(move || count() == 0 || executing.get() || !can_start.get())
+            busy=executing
             on_click=Callback::new(clean)
             on_long_press=Callback::new(show_help)
         >
@@ -999,6 +1001,7 @@ fn GoToActions(
         <LongPressButton
             class="btn map-action primary"
             disabled=Signal::derive(move || executing.get() || !can_start.get() || !has_target())
+            busy=executing
             on_click=Callback::new(go)
             on_long_press=Callback::new(show_help)
         >

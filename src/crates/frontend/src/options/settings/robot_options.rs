@@ -516,6 +516,29 @@ pub fn RobotOptions() -> impl IntoView {
             .into_any(),
         );
     }
+    // Custom S20+ (b108gl) pages, always available on this robot.
+    misc.push(
+        view! {
+            <LinkListMenuItem
+                url="/options/robot/audio_files"
+                icon=Icon::Volume
+                primary_label="Audio Files"
+                secondary_label="Browse, download and replace the robot's voice prompts"
+            />
+        }
+        .into_any(),
+    );
+    misc.push(
+        view! {
+            <LinkListMenuItem
+                url="/options/robot/debug_sensors"
+                icon=Icon::Code
+                primary_label="Debug Sensors"
+                secondary_label="Live motor and sensor telemetry"
+            />
+        }
+        .into_any(),
+    );
 
     let groups = [
         (general, "General", Icon::Settings),

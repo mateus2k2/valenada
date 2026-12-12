@@ -102,6 +102,17 @@ pub async fn put_returning<B: Serialize + ?Sized, T: DeserializeOwned>(
     parse(send_json(Request::put(&url(path)), body).await?).await
 }
 
+/// `PUT` with a raw (non-JSON) body such as a `File`/`Blob`; response ignored.
+pub async fn put_body(
+    path: &str,
+    body: impl Into<wasm_bindgen::JsValue>,
+) -> Result<(), ApiError> {
+    let req = Request::put(&url(path))
+        .body(body)
+        .map_err(|e| ApiError::network(e.to_string()))?;
+    finish(req.send().await).await.map(drop)
+}
+
 /// `POST` with a JSON body; the response body is ignored.
 pub async fn post<B: Serialize + ?Sized>(path: &str, body: &B) -> Result<(), ApiError> {
     send_json(Request::post(&url(path)), body).await.map(drop)

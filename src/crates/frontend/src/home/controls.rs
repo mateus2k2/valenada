@@ -195,11 +195,15 @@ fn PresetSelection(capability: Capability, label: &'static str, icon: Icon) -> i
         })
     });
     // While a change is on its way, the slider shows what the user picked
-    // rather than snapping back. The robot's answer (or 5s) ends that.
+    // rather than snapping back. We drop the optimistic pick only once the
+    // robot actually reports that value (or after 5s) — a transient stale
+    // reading that still shows the old value must not strand the slider.
     let picked = RwSignal::new(None::<usize>);
     Effect::new(move |_| {
-        current.track();
-        picked.set(None);
+        let confirmed = preset_index(&presets.get(), current.get().as_deref());
+        if picked.get() == Some(confirmed) {
+            picked.set(None);
+        }
     });
     let slider_value = move || {
         picked

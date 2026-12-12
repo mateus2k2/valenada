@@ -744,3 +744,28 @@ pub async fn send_updater_command(command: UpdaterCommand) -> Result<()> {
 pub async fn fetch_debug_sensors() -> Result<DebugSensors> {
     get("/robot/debug/sensors").await
 }
+
+/// The robot's voice-prompt audio files (b108gl custom endpoint).
+pub async fn fetch_audio_files() -> Result<Vec<AudioFile>> {
+    get("/robot/audio/files").await
+}
+
+/// Absolute (page-relative) URL to stream or download one audio file.
+pub fn audio_file_url(name: &str) -> String {
+    super::http::url(&format!("/robot/audio/files/{name}"))
+}
+
+/// Overwrite one voice-prompt file with the contents of a picked `File`.
+pub async fn upload_audio_file(name: &str, file: web_sys::File) -> Result<()> {
+    super::http::put_body(&format!("/robot/audio/files/{name}"), file).await
+}
+
+/// The robot's saved maps and which one is active (b108gl custom endpoint).
+pub async fn fetch_robot_maps() -> Result<RobotMaps> {
+    get("/robot/maps").await
+}
+
+/// Switch the active map to the one with `id`.
+pub async fn switch_robot_map(id: i64) -> Result<()> {
+    put("/robot/maps/current", &json!({ "id": id })).await
+}

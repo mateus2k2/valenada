@@ -37,6 +37,8 @@ web-sys = { version = "0.3", features = [
     "TextMetrics", "Touch", "TouchEvent", "TouchList", "WheelEvent", "Window", "console",
     # Map pages: carpet hatching, map export download.
     "Blob", "BlobPropertyBag", "CanvasPattern", "HtmlAnchorElement", "Url",
+    # Audio-files page: upload a replacement clip.
+    "File", "FileList",
 ] }
 
 [profile.release]

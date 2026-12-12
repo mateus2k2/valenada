@@ -3052,6 +3052,22 @@ code {
     margin-bottom: 1rem;
 }
 
+/* Talk-back live waveform: hidden until recording. The `color` is read by
+   talkback.js to stroke the oscilloscope in the theme accent. */
+.talkback-wave {
+    display: none;
+    width: 100%;
+    height: 48px;
+    margin: 0.25rem 0 0.75rem;
+    border-radius: 6px;
+    background: rgba(0, 118, 255, 0.08);
+    color: var(--primary, #0076ff);
+}
+
+.talkback-wave.recording {
+    display: block;
+}
+
 .camera-frame.fullscreen {
     position: fixed;
     inset: 0;
@@ -3300,6 +3316,59 @@ code {
     font-weight: 200;
     white-space: pre-wrap;
     user-select: text;
+}
+
+/* --- Audio files page ---------------------------------------------------- */
+
+.audio-file-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--on-surface) 12%, transparent);
+}
+
+.audio-file-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.audio-file-name {
+    font-family: monospace;
+    font-weight: 600;
+}
+
+.audio-file-head .btn {
+    padding: 0.25rem 0.5rem;
+}
+
+.audio-file-player {
+    width: 100%;
+    height: 2rem;
+}
+
+/* --- Maps page ----------------------------------------------------------- */
+
+.map-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--on-surface) 12%, transparent);
+}
+
+.map-row-name {
+    font-weight: 600;
+}
+
+.map-row-active {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--primary);
+    padding: 0.1rem 0.45rem;
+    border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
+    border-radius: 999px;
 }
 
 /* === end agent B ========================================================= */
