@@ -769,3 +769,8 @@ pub async fn fetch_robot_maps() -> Result<RobotMaps> {
 pub async fn switch_robot_map(id: i64) -> Result<()> {
     put("/robot/maps/current", &json!({ "id": id })).await
 }
+
+/// Rename saved map `id` (local display-name override; empty clears it).
+pub async fn rename_robot_map(id: i64, name: String) -> Result<()> {
+    put("/robot/maps/name", &json!({ "id": id, "name": name })).await
+}

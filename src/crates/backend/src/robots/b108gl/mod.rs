@@ -423,6 +423,7 @@ impl ValetudoRobot for B108glValetudoRobot {
         let maps = axum::Router::new()
             .route("/api/v2/robot/maps", get(maps_list))
             .route("/api/v2/robot/maps/current", put(maps_switch))
+            .route("/api/v2/robot/maps/name", put(maps_rename))
             .with_state(self.transport.clone());
         Some(
             axum::Router::new()
@@ -804,6 +805,8 @@ async fn maps_list(
     use axum::response::IntoResponse;
     let _ = tx.get_properties(&[(7, 5), (7, 6)]).await;
     let current = tx.prop_i64(7, 6);
+    // Local rename overrides win over the robot's own map_name (see map::set_map_name).
+    let overrides = map::map_name_overrides();
     let maps: Vec<Json> = tx
         .prop(7, 5)
         .and_then(|v| match v {
@@ -815,15 +818,36 @@ async fn maps_list(
         .into_iter()
         .filter_map(|m| {
             let id = m.get("map_id")?.as_i64()?;
-            let name = m
-                .get("map_name")
-                .and_then(Json::as_str)
-                .unwrap_or("")
-                .to_string();
+            let name = overrides.get(&id.to_string()).cloned().unwrap_or_else(|| {
+                m.get("map_name")
+                    .and_then(Json::as_str)
+                    .unwrap_or("")
+                    .to_string()
+            });
             Some(json!({ "id": id, "name": name, "active": Some(id) == current }))
         })
         .collect();
     axum::Json(json!({ "current": current, "maps": maps })).into_response()
+}
+
+/// Rename a saved map (local display-name override; the robot's own name is not
+/// editable cloud-free). Body `{ "id": <i64>, "name": <string> }`; an empty name
+/// clears the override.
+async fn maps_rename(
+    crate::webserver::http::JsonBody(body): crate::webserver::http::JsonBody,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let Some(id) = body.get("id").and_then(Json::as_i64) else {
+        return (axum::http::StatusCode::BAD_REQUEST, "missing id").into_response();
+    };
+    let name = body.get("name").and_then(Json::as_str).unwrap_or("");
+    match map::set_map_name(id, name) {
+        Ok(()) => {
+            crate::log_info!("[b108gl] renamed saved map {id} -> {name:?}");
+            axum::Json(json!({ "ok": true, "id": id, "name": name })).into_response()
+        }
+        Err(e) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
+    }
 }
 
 /// Switch the active map. `action(7,3)` set-permanent-map takes the target map

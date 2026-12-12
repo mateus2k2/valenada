@@ -151,6 +151,7 @@ pub const MENU: &[MenuItem] = &[
         MAP_MANAGEMENT,
     )
     .route(Requires::AllOf(&[C::MapAnnotations])),
+    sub("/options/map_management/saved_maps", "Saved Maps", MAP_MANAGEMENT),
     sub(
         "/options/map_management/robot_coverage",
         "Robot Coverage Map",
@@ -355,9 +356,9 @@ mod tests {
             assert!(r.starts_with('/'));
             assert!(!routes[..i].contains(r), "duplicate {r}");
         }
-        // The original has 29 routes in its menu tree; plus our "Audio Files"
-        // and "Debug Sensors" pages.
-        assert_eq!(routes.len(), 31);
+        // The original has 29 routes in its menu tree; plus our "Audio Files",
+        // "Debug Sensors" and "Saved Maps" pages.
+        assert_eq!(routes.len(), 32);
         for item in MENU {
             if let MenuKind::SubEntry { parent } = item.kind {
                 assert!(routes.contains(&parent));

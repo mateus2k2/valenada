@@ -44,6 +44,7 @@ pub fn page(route: &'static str) -> Option<AnyView> {
         "/options/map_management/annotations" => {
             ("Map Annotations", "map/EditMapPage.tsx (mode annotations)")
         }
+        "/options/map_management/saved_maps" => ("Saved Maps", "options/SavedMapsPage.tsx"),
         "/options/map_management/robot_coverage" => {
             ("Robot Coverage Map", "map/RobotCoverageMapPage.tsx")
         }

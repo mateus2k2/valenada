@@ -221,6 +221,31 @@ pub fn set_room_name(grid_id: &str, name: &str) -> Result<(), String> {
     std::fs::write(map_dir().join("roomnames.json"), data).map_err(|e| e.to_string())
 }
 
+/// Local saved-map name overrides, keyed by map id (as a string). Same idea as
+/// room names: the robot's own `map_name` isn't editable when running
+/// cloud-free, so a user rename is kept here and applied by `maps_list`.
+/// Reversible; no robot state.
+pub fn map_name_overrides() -> HashMap<String, String> {
+    std::fs::read_to_string(map_dir().join("mapnames.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<HashMap<String, String>>(&s).ok())
+        .unwrap_or_default()
+}
+
+/// Store a local display name for saved map `id`; an empty name clears the
+/// override (reverting to the robot's own name).
+pub fn set_map_name(id: i64, name: &str) -> Result<(), String> {
+    let mut m = map_name_overrides();
+    let name = name.trim();
+    if name.is_empty() {
+        m.remove(&id.to_string());
+    } else {
+        m.insert(id.to_string(), name.to_string());
+    }
+    let data = serde_json::to_vec(&m).map_err(|e| e.to_string())?;
+    std::fs::write(map_dir().join("mapnames.json"), data).map_err(|e| e.to_string())
+}
+
 /// Convert a decoded map object into a [`ValetudoMap`]. `pose` is the live robot
 /// pose `(x_mm, y_mm, angle_deg)`, if known.
 pub fn to_valetudo_map(j: &Value, pose: Option<(f64, f64, f64)>) -> Option<ValetudoMap> {
