@@ -73,9 +73,9 @@ fn ActionButton(
     }
 }
 
-/// Speaker volume and test sound.
+/// Speaker volume and (if the robot supports it) a test sound.
 #[component]
-fn Speaker() -> impl IntoView {
+fn Speaker(show_test: bool) -> impl IntoView {
     let store = use_store();
     let volume = Query::new(client::fetch_speaker_volume_state);
     let changing = RwSignal::new(false);
@@ -142,19 +142,24 @@ fn Speaker() -> impl IntoView {
                     />
                     <span class="volume-value">{move || format!("{}", slider_value())}</span>
                 </div>
-                <ActionButton
-                    label="Test sound volume"
-                    busy=testing
-                    on_click=move |()| {
-                        store
-                            .run_command(
-                                testing,
-                                Capability::SpeakerTest.as_str(),
-                                client::send_speaker_test_command(),
-                                |()| {},
-                            );
-                    }
-                />
+                {show_test
+                    .then(|| {
+                        view! {
+                            <ActionButton
+                                label="Test sound volume"
+                                busy=testing
+                                on_click=move |()| {
+                                    store
+                                        .run_command(
+                                            testing,
+                                            Capability::SpeakerTest.as_str(),
+                                            client::send_speaker_test_command(),
+                                            |()| {},
+                                        );
+                                }
+                            />
+                        }
+                    })}
             </Show>
         </CapabilityItem>
     }
@@ -393,14 +398,16 @@ fn DoNotDisturb() -> impl IntoView {
 pub fn SystemRobotOptions() -> impl IntoView {
     let store = use_store();
     // Volume and test sound only make sense together.
-    let speaker = supports(store, Capability::SpeakerVolumeControl)
-        && supports(store, Capability::SpeakerTest);
+    // The volume slider needs only SpeakerVolumeControl; the test-sound button
+    // is shown on top of it only when the robot also has SpeakerTest.
+    let speaker = supports(store, Capability::SpeakerVolumeControl);
+    let speaker_test = supports(store, Capability::SpeakerTest);
     let voice_packs = supports(store, Capability::VoicePackManagement);
     let do_not_disturb = supports(store, Capability::DoNotDisturb);
     view! {
         <PaperContainer>
             <CapabilityContainer>
-                {speaker.then(|| view! { <Speaker/> })}
+                {speaker.then(|| view! { <Speaker show_test=speaker_test/> })}
                 {voice_packs.then(|| view! { <VoicePackManagement/> })}
                 {do_not_disturb.then(|| view! { <DoNotDisturb/> })}
             </CapabilityContainer>

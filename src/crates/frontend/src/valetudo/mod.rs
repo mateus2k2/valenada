@@ -15,8 +15,6 @@ mod about;
 #[cfg(target_arch = "wasm32")]
 mod ai;
 #[cfg(target_arch = "wasm32")]
-mod debug_sensors;
-#[cfg(target_arch = "wasm32")]
 mod help;
 #[cfg(target_arch = "wasm32")]
 mod log;
@@ -34,13 +32,12 @@ pub use pages::page;
 
 #[cfg(target_arch = "wasm32")]
 mod pages {
-    use super::{about, ai, debug_sensors, help, log, system_information, timers, updater};
+    use super::{about, ai, help, log, system_information, timers, updater};
     use leptos::prelude::*;
 
     /// The page for a `/valetudo/...` route, or `None` for routes of other areas.
     pub fn page(route: &'static str) -> Option<AnyView> {
         Some(match route {
-            "/valetudo/debug_sensors" => view! { <debug_sensors::DebugSensors/> }.into_any(),
             "/valetudo/timers" => view! { <timers::Timers/> }.into_any(),
             "/valetudo/log" => view! { <log::Log/> }.into_any(),
             "/valetudo/updater" => view! { <updater::Updater/> }.into_any(),

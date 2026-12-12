@@ -2,8 +2,10 @@
 //! Valetudo options. Their plain logic is in `super::settings_logic`.
 
 mod analytics;
+mod audio_files;
 mod common;
 mod connectivity;
+mod debug_sensors;
 mod mqtt;
 mod quirks;
 mod robot_options;
@@ -26,6 +28,8 @@ pub fn page(route: &'static str) -> Option<AnyView> {
         "/options/robot" => view! { <robot_options::RobotOptions/> }.into_any(),
         "/options/robot/system" => view! { <system_options::SystemRobotOptions/> }.into_any(),
         "/options/robot/quirks" => view! { <quirks::Quirks/> }.into_any(),
+        "/options/robot/audio_files" => view! { <audio_files::AudioFiles/> }.into_any(),
+        "/options/robot/debug_sensors" => view! { <debug_sensors::DebugSensors/> }.into_any(),
         "/options/valetudo" => view! { <valetudo_options::ValetudoOptions/> }.into_any(),
         "/options/valetudo/analytics" => view! { <analytics::AnalyticsPage/> }.into_any(),
         _ => return None,

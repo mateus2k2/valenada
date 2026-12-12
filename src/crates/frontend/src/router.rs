@@ -188,6 +188,8 @@ pub const MENU: &[MenuItem] = &[
     entry("/options/robot", "Robot Options", Icon::Robot),
     sub("/options/robot/system", "System Options", "/options/robot"),
     sub("/options/robot/quirks", "Quirks", "/options/robot"),
+    sub("/options/robot/audio_files", "Audio Files", "/options/robot"),
+    sub("/options/robot/debug_sensors", "Debug Sensors", "/options/robot"),
     entry("/options/valetudo", "Valenada Options", Icon::Valetudo),
     sub(
         "/options/valetudo/analytics",
@@ -195,7 +197,6 @@ pub const MENU: &[MenuItem] = &[
         "/options/valetudo",
     ),
     header("Misc"),
-    entry("/valetudo/debug_sensors", "Debug Sensors", Icon::Code),
     entry("/valetudo/timers", "Timers", Icon::Timer),
     entry("/valetudo/log", "Log", Icon::Log),
     entry("/valetudo/updater", "Updater", Icon::Updater),
@@ -354,8 +355,8 @@ mod tests {
             assert!(r.starts_with('/'));
             assert!(!routes[..i].contains(r), "duplicate {r}");
         }
-        // The original has 29 routes in its menu tree.
-        assert_eq!(routes.len(), 29);
+        // The original has 29 routes in its menu tree; plus our "Audio Files" page.
+        assert_eq!(routes.len(), 30);
         for item in MENU {
             if let MenuKind::SubEntry { parent } = item.kind {
                 assert!(routes.contains(&parent));

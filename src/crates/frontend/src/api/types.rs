@@ -1520,6 +1520,30 @@ mod tests {
 
 // --- debug sensors (b108gl custom endpoint /api/v2/robot/debug/sensors) ---
 
+/// One of the robot's voice-prompt audio files (b108gl custom endpoint).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AudioFile {
+    pub name: String,
+    pub size: u64,
+}
+
+/// One saved (permanent) map on the robot (b108gl custom endpoint).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct RobotMapEntry {
+    pub id: i64,
+    pub name: String,
+    pub active: bool,
+}
+
+/// The robot's saved maps and which one is active.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct RobotMaps {
+    #[serde(default)]
+    pub current: Option<i64>,
+    #[serde(default)]
+    pub maps: Vec<RobotMapEntry>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct DebugSensors {
     pub state: Option<String>,

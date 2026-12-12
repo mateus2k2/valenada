@@ -620,9 +620,24 @@ pub fn ManualControl() -> impl IntoView {
         .flatten()
     });
 
+    // Talk-back: call window.talkback.start()/stop() (defined in index.html).
+    fn talkback_call(method: &str) {
+        use wasm_bindgen::JsCast;
+        if let Some(win) = web_sys::window() {
+            if let Ok(tb) = js_sys::Reflect::get(&win, &wasm_bindgen::JsValue::from_str("talkback")) {
+                if let Ok(f) = js_sys::Reflect::get(&tb, &wasm_bindgen::JsValue::from_str(method)) {
+                    if let Ok(f) = f.dyn_into::<js_sys::Function>() {
+                        let _ = f.call0(&tb);
+                    }
+                }
+            }
+        }
+    }
+
     // The S20+ exposes its two grayscale cameras as an MJPEG stream, which an
     // <img> renders natively (no MPEG decoder needed, unlike duststreaming).
     let cam = RwSignal::new(1u8);
+    let recording = RwSignal::new(false);
     let cam_src = move || {
         crate::api::http::url(&format!("/robot/camera/stream?cam={}", cam.get()))
     };
@@ -634,10 +649,30 @@ pub fn ManualControl() -> impl IntoView {
                 <div class="camera-frame embedded" style:aspect-ratio=cam_ratio>
                     <img src=cam_src alt="camera" style="width:100%;height:100%;object-fit:contain"/>
                 </div>
-                <div class="button-group" role="group" aria-label="Camera">
+                <div class="button-group" role="group" aria-label="Camera and talk-back">
                     <button class="btn small" class:active=move || cam.get() == 1 on:click=move |_| cam.set(1)>"Side"</button>
                     <button class="btn small" class:active=move || cam.get() == 0 on:click=move |_| cam.set(0)>"Front"</button>
+                    <button
+                        class="btn small"
+                        class:active=move || recording.get()
+                        on:click=move |_| {
+                            if recording.get() {
+                                talkback_call("stop");
+                                recording.set(false);
+                            } else {
+                                talkback_call("start");
+                                recording.set(true);
+                            }
+                        }
+                    >
+                        {move || if recording.get() { "\u{23F9} Stop & send" } else { "\u{1F3A4} Talk" }}
+                    </button>
                 </div>
+                <canvas
+                    id="talkback-wave"
+                    class="talkback-wave"
+                    class:recording=move || recording.get()
+                ></canvas>
                 {move || {
                     camera_content
                         .get()
