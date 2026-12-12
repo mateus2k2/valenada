@@ -9,7 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const misc = require('../lib/misc');
+const misc = require('./misc');
 
 const EXPECTED_SIZE = 256 * 1024 * 1024; // full 256 MiB dump
 
@@ -75,13 +75,13 @@ function allCrcsOk(blocks) {
 }
 
 function cmdParse(args) {
-  if (!args[0]) die('usage: b108gl-root parse <dump.bin>');
+  if (!args[0]) die('usage: valenada b108gl parse <dump.bin>');
   printParse(readDump(args[0]));
 }
 
 function cmdBuild(args) {
   const [srcPath, dstPath, versionArg] = args;
-  if (!srcPath || !dstPath) die('usage: b108gl-root build <stock_dump.bin> <rooted_dump.bin> [version]');
+  if (!srcPath || !dstPath) die('usage: valenada b108gl build <stock_dump.bin> <rooted_dump.bin> [version]');
   if (fs.existsSync(dstPath)) die(`refusing to overwrite existing ${dstPath} (delete it first)`);
   const version = versionArg ? parseInt(versionArg, 10) : 1;
   const src = readDump(srcPath);
@@ -109,20 +109,20 @@ function cmdBuild(args) {
 
 function usage() {
   process.stdout.write(
-    `b108gl-root — root a Xiaomi S20+ (xiaomi.vacuum.b108gl) NAND dump\n\n` +
+    `valenada b108gl — root a Xiaomi S20+ (xiaomi.vacuum.b108gl) NAND dump\n\n` +
       `Usage:\n` +
-      `  b108gl-root build <stock_dump.bin> <rooted_dump.bin> [version]\n` +
+      `  valenada b108gl build <stock_dump.bin> <rooted_dump.bin> [version]\n` +
       `      Inject debug:console="okay" into the misc partition and write the\n` +
       `      rooted image. Self-checks the result before finishing.\n\n` +
-      `  b108gl-root parse <dump.bin>\n` +
+      `  valenada b108gl parse <dump.bin>\n` +
       `      Dump and validate every misc mblock + record (CRC checks).\n\n` +
       `Always keep your stock dump. This patch is reverted by reflashing the\n` +
       `stock misc partition. Never rebuild/re-sign the rootfs.\n`
   );
 }
 
-function main() {
-  const [cmd, ...rest] = process.argv.slice(2);
+function main(argv) {
+  const [cmd, ...rest] = argv;
   switch (cmd) {
     case 'build':
     case 'build-console-okay':
@@ -139,4 +139,6 @@ function main() {
   }
 }
 
-main();
+if (require.main === module) main(process.argv.slice(2));
+
+module.exports = { main };

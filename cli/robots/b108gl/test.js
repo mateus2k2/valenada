@@ -1,7 +1,7 @@
 'use strict';
 // Self-contained tests — no NAND dump needed. Run: node test/misc.test.js
 const assert = require('assert');
-const m = require('../lib/misc');
+const m = require('./misc');
 
 let pass = 0;
 function t(name, fn) {
