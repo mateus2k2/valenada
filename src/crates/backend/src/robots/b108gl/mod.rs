@@ -830,9 +830,12 @@ async fn maps_list(
     axum::Json(json!({ "current": current, "maps": maps })).into_response()
 }
 
-/// Rename a saved map (local display-name override; the robot's own name is not
-/// editable cloud-free). Body `{ "id": <i64>, "name": <string> }`; an empty name
-/// clears the override.
+/// Rename a saved map (local display-name override). The robot's own map name is
+/// set via the Xiaomi cloud (`wifi_app_server`'s cloud path) and there is no
+/// local MIOT action for it — service 7 exposes actions 1/2/3/4/14 only, and the
+/// openHAB-listed `aiid 6` is a no-op here (returns code 0, changes nothing). So
+/// cloud-free, a rename is kept locally and applied by `maps_list`.
+/// Body `{ "id": <i64>, "name": <string> }`; an empty name clears the override.
 async fn maps_rename(
     crate::webserver::http::JsonBody(body): crate::webserver::http::JsonBody,
 ) -> axum::response::Response {
