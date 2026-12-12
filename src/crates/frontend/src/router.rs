@@ -355,8 +355,9 @@ mod tests {
             assert!(r.starts_with('/'));
             assert!(!routes[..i].contains(r), "duplicate {r}");
         }
-        // The original has 29 routes in its menu tree; plus our "Audio Files" page.
-        assert_eq!(routes.len(), 30);
+        // The original has 29 routes in its menu tree; plus our "Audio Files"
+        // and "Debug Sensors" pages.
+        assert_eq!(routes.len(), 31);
         for item in MENU {
             if let MenuKind::SubEntry { parent } = item.kind {
                 assert!(routes.contains(&parent));

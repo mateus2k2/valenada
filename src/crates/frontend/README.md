@@ -14,11 +14,20 @@ Everything runs in WSL. Needed once: `rustup target add wasm32-unknown-unknown` 
 
 ```sh
 cd crates/frontend
-trunk build --release          # output in dist/
+./build-wasm.sh                # release build -> dist/ (smallest wasm; see below)
+trunk build --release          # plain release build (what build-wasm.sh falls back to)
 cargo test                     # host tests of the plain-Rust logic
 cargo clippy --target wasm32-unknown-unknown -- -D warnings
 cargo clippy --all-targets -- -D warnings      # host side, including tests
 ```
+
+`build-wasm.sh` is the preferred release build. With a nightly toolchain + rust-src
+it rebuilds std with `panic=immediate-abort` (`-Z build-std`) for a ~4% smaller wasm,
+and otherwise falls back to a plain `trunk build --release`. For the full win once:
+`rustup toolchain install nightly --component rust-src --target wasm32-unknown-unknown`.
+A release build also precompresses the assets (brotli + gzip) via a Trunk hook so the
+robot serves them without compressing on its CPU; `brotli` comes from the CLI or
+Python's `brotli` module.
 
 The backend serves `dist/` when `VALETUDO_FRONTEND_PATH` points at it:
 

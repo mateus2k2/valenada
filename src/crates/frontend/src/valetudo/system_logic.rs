@@ -115,7 +115,7 @@ pub fn memory_bar(mem: &SystemMemoryInfo) -> MemoryBar {
                 "var(--c-red)",
             ),
             part(
-                "Valetudo (Max)",
+                "Valenada (Max)",
                 mem.valetudo_max - mem.valetudo_current,
                 mem.valetudo_max,
                 "var(--c-teal)",
