@@ -56,6 +56,8 @@ fn TimerCard(
     let dialog_text = StoredValue::new(dialog_timer_text(&timer));
     let local_stored = StoredValue::new(local.clone());
     let properties = StoredValue::new(properties);
+    // The stored (UTC) timer, for toggling `enabled` straight from the card.
+    let timer_toggle = StoredValue::new(timer.clone());
 
     let on_delete = Callback::new(move |()| {
         mutate(store, pending, timers, async move {
@@ -80,7 +82,21 @@ fn TimerCard(
         <section class="card timer-card">
             <header class="timer-card-header">
                 <label class="checkbox timer-card-title">
-                    <input type="checkbox" checked=timer.enabled disabled=true/>
+                    <input
+                        type="checkbox"
+                        prop:checked=timer.enabled
+                        disabled=move || pending.get()
+                        on:change=move |ev| {
+                            let mut t = timer_toggle.get_value();
+                            t.enabled = event_target_checked(&ev);
+                            mutate(
+                                store,
+                                pending,
+                                timers,
+                                async move { client::send_timer_update(&t).await },
+                            );
+                        }
+                    />
                     <span title=timer.id.clone()>{timer_title(&timer)}</span>
                 </label>
                 <button
