@@ -34,6 +34,20 @@ __pycache__/
 *.o
 *.obj
 *.exe
+*.ko
+# kernel-module (kbuild) byproducts — keep only the .c + Makefile sources
+.*.cmd
+*.mod
+*.mod.c
+Module.symvers
+modules.order
+.tmp_versions/
+
+# ===== uteis: research artifacts & build outputs (keep sources only) =====
+uteis/camtest/
+uteis/kernel_dump/
+uteis/vkeep/vkeep
+uteis/robot_bins/
 
 # ===== OS cruft =====
 Thumbs.db

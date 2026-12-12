@@ -1,16 +1,16 @@
 {
-  "name": "b108gl-root",
-  "version": "1.0.0",
-  "description": "Produce a rooted Xiaomi S20+ (xiaomi.vacuum.b108gl) NAND image by injecting a debug-console param into the misc partition.",
+  "name": "valenada-cli",
+  "version": "2.0.0",
+  "description": "Per-robot rooting and image tooling for Valenada (cloud-free robot vacuums). Produces rooted/baked NAND images; currently supports xiaomi.vacuum.b108gl.",
   "bin": {
-    "b108gl-root": "bin/b108gl-root.js"
+    "valenada": "bin/valenada.js"
   },
   "scripts": {
-    "test": "node test/misc.test.js"
+    "test": "node robots/b108gl/test.js"
   },
   "files": [
     "bin/",
-    "lib/",
+    "robots/",
     "README.md"
   ],
   "license": "MIT",

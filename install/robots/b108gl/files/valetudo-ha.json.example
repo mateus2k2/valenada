@@ -1,0 +1,82 @@
+{
+  "embedded": true,
+  "robot": {
+    "implementation": "auto",
+    "implementationSpecificConfig": {}
+  },
+  "webserver": {
+    "port": 8080,
+    "basicAuth": {
+      "enabled": false,
+      "username": "",
+      "password": ""
+    },
+    "blockExternalAccess": false
+  },
+  "mqtt": {
+    "enabled": false,
+    "connection": {
+      "host": "YOUR_MQTT_BROKER_IP",
+      "port": 1883,
+      "tls": {
+        "enabled": false,
+        "ca": "",
+        "ignoreCertificateErrors": false
+      },
+      "authentication": {
+        "credentials": {
+          "enabled": true,
+          "username": "",
+          "password": ""
+        },
+        "clientCertificate": {
+          "enabled": false,
+          "certificate": "",
+          "key": ""
+        }
+      }
+    },
+    "identity": {
+      "identifier": "valenada_vacuum"
+    },
+    "customizations": {
+      "topicPrefix": "valetudo"
+    },
+    "optionalExposedCapabilities": []
+  },
+  "ntpClient": {
+    "enabled": true,
+    "server": "valetudo.pool.ntp.org",
+    "port": 123,
+    "interval": 28800000,
+    "timeout": 10000
+  },
+  "timers": {},
+  "logLevel": "info",
+  "debug": {
+    "debugHassAnchors": false,
+    "storeRawFDSUploads": false
+  },
+  "networkAdvertisement": {
+    "enabled": true
+  },
+  "updater": {
+    "enabled": false,
+    "updateProvider": {
+      "type": "github",
+      "implementationSpecificConfig": {}
+    }
+  },
+  "oobe": {
+    "welcomeDialogDismissed": true
+  },
+  "duststreaming": {
+    "enabled": false
+  },
+  "valetudo": {
+    "customizations": {
+      "friendlyName": "Valenada Vacuum"
+    }
+  },
+  "_version": "2026.10.0"
+}
