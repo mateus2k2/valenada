@@ -1,0 +1,7 @@
+# Shell scripts run under `sh` in WSL and on the robot (BusyBox); a CRLF line
+# ending would break them, so keep LF regardless of the checkout platform.
+*.sh text eol=lf
+
+# Robot-side system files are read by BusyBox/shell too.
+install/robots/*/files/boot-hook.sh text eol=lf
+install/robots/*/files/launch.sh    text eol=lf
