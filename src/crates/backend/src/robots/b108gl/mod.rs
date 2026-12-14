@@ -593,9 +593,12 @@ mod active_cam {
 async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) -> axum::response::Response {
     use axum::response::IntoResponse;
     let (mut cam, mut quality, mut gamma, mut scale, mut fps) = (1u8, 60u8, 100u8, 1u8, 15u64);
-    // Sensor exposure (0..4095) and gain (0..480): the cameras default to
-    // exposure 0 (black), so we raise them while viewing. Tunable via the URL.
-    let (mut exposure, mut gain) = (1500i32, 300i32);
+    // We deliberately do NOT touch the sensor's exposure/gain/autobrightness here.
+    // SLAM owns these GC0406 sensors and relies on autobrightness to read its
+    // structured-light line for forward obstacle detection; overriding the sensor
+    // controls makes the robot drive blind (bumping into things, only the physical
+    // bumper stops it). The feed just uses whatever exposure SLAM is running —
+    // darker, but navigation stays intact.
     for kv in query.unwrap_or_default().split('&') {
         let mut it = kv.splitn(2, '=');
         match (it.next(), it.next().and_then(|v| v.parse::<i64>().ok())) {
@@ -604,8 +607,6 @@ async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) 
             (Some("g"), Some(v)) => gamma = v.clamp(20, 200) as u8,
             (Some("scale"), Some(v)) => scale = v.clamp(1, 4) as u8,
             (Some("fps"), Some(v)) => fps = v.clamp(1, 20) as u64,
-            (Some("exp"), Some(v)) => exposure = v.clamp(0, 4095) as i32,
-            (Some("gain"), Some(v)) => gain = v.clamp(0, 480) as i32,
             _ => {}
         }
     }
@@ -619,8 +620,6 @@ async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) 
         // this thread ends (the guard's Drop).
         active_cam::acquire();
         let _active = active_cam::Guard;
-        // Open up the sensor so the feed is visible (default exposure is 0).
-        camera::set_brightness(exposure, gain);
         let interval = std::time::Duration::from_millis(1000 / fps);
         let interval_ms = (1000 / fps) as i32;
         // One MJPEG part. Returns false when the client has disconnected.
@@ -639,14 +638,8 @@ async fn camera_stream(axum::extract::RawQuery(query): axum::extract::RawQuery) 
         // frame on /dev/r8frame — no /dev/mem, no region scan, no tear-picking.
         if let Some(mut kcam) = camera::KernelCam::open(cam) {
             let mut skipped = 0u32;
-            let mut n = 0u32;
             loop {
                 let t0 = std::time::Instant::now();
-                // Re-assert exposure/gain every ~3s in case SLAM resets it.
-                n = n.wrapping_add(1);
-                if n % (fps as u32 * 3).max(1) == 0 {
-                    camera::set_brightness(exposure, gain);
-                }
                 if let Some(luma) = kcam.next(interval_ms) {
                     // These cameras alternate a lit frame with a near-blank one
                     // (structured-light pulse). Prefer frames that carry real

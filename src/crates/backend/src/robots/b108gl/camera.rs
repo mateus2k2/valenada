@@ -538,39 +538,14 @@ pub fn snapshot(n: u8, quality: u8, enhance: bool, scale: u8, gamma: u8) -> std:
     grab_jpeg(&mut f, &c, quality, enhance, scale, gamma)
 }
 
-/// Set a V4L2 integer control on a camera fd (ioctl VIDIOC_S_CTRL).
-#[repr(C)]
-struct V4l2Control {
-    id: u32,
-    value: i32,
-}
-const VIDIOC_S_CTRL: libc::c_ulong = 0xC008_561C; // _IOWR('V', 28, v4l2_control)
-const CID_BRIGHTNESS: u32 = 0x0098_0900;
-const CID_EXPOSURE: u32 = 0x0098_0911;
-const CID_GAIN: u32 = 0x0098_0913;
-const CID_AUTOBRIGHTNESS: u32 = 0x0098_0920;
-
-/// Raise exposure + gain on both GC0406 cameras so the low-light nav sensors
-/// produce a visible picture. The firmware leaves Exposure=0 with Autobrightness
-/// on (sensor near-closed → black feed); we turn auto off and open it up. Works
-/// whether SLAM or `vkeep` holds the device (V4L2 controls are sensor-wide).
-pub fn set_brightness(exposure: i32, gain: i32) {
-    use std::os::unix::io::AsRawFd;
-    for dev in ["/dev/video0", "/dev/video1"] {
-        if let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open(dev) {
-            let fd = f.as_raw_fd();
-            let mut set = |id: u32, value: i32| {
-                let mut c = V4l2Control { id, value };
-                unsafe {
-                    libc::ioctl(fd, VIDIOC_S_CTRL, &mut c as *mut V4l2Control);
-                }
-            };
-            set(CID_AUTOBRIGHTNESS, 0);
-            set(CID_EXPOSURE, exposure);
-            set(CID_GAIN, gain);
-        }
-    }
-}
+// NOTE: there used to be a `set_brightness()` here that turned the GC0406
+// sensors' Autobrightness off and pinned Exposure/Gain so the feed looked
+// brighter. It was REMOVED (2026-12-14) because these V4L2 controls are
+// sensor-wide and SLAM owns the same sensors: it relies on autobrightness to
+// read its structured-light line for forward obstacle detection. Overriding
+// the controls made the robot drive blind — bumping into things, stopping only
+// on the physical bumper. Never set sensor controls while SLAM is running; the
+// camera feed must take whatever exposure SLAM is using (darker, but safe).
 
 /// The kernel path: the `r8frame` module copies each completed frame out of the
 /// capture buffer and serves it on `/dev/r8frame`, so we get the exact frame on
