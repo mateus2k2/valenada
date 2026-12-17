@@ -1918,12 +1918,17 @@ code {
     opacity: 0.55;
 }
 
-/* A selected segment row stacks its main line (handle + label + remove) over
-   the per-segment cleaning config (fan / water / clean type / passes). */
+/* A selected segment is a small card: its header row (handle + name + remove)
+   over the per-segment cleaning config (fan / water / clean type / passes). */
 .timer-segment-draggable {
     cursor: grab;
     flex-direction: column;
     align-items: stretch;
+    gap: 0;
+    padding: 0.5rem 0.65rem 0.65rem;
+    margin-bottom: 0.4rem;
+    border-radius: 8px;
+    background: var(--surface-raised);
 }
 
 .timer-segment-draggable:active {
@@ -1934,28 +1939,44 @@ code {
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    min-height: 1.75rem;
 }
 
 .timer-segment-main .timer-segment-label {
     flex: 1;
+    font-weight: 500;
 }
 
-/* The four per-segment config dropdowns, wrapping compactly under the label. */
+/* The four per-segment config dropdowns, in a responsive grid indented to sit
+   under the segment name, visually tied to it with a left rule. */
 .timer-segment-config {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 0.5rem;
-    margin: 0.35rem 0 0.15rem 1.5rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    gap: 0.5rem 0.6rem;
+    margin: 0.6rem 0 0.1rem 0.75rem;
+    padding-left: 0.85rem;
+    border-left: 2px solid var(--divider);
 }
 
 .timer-segment-config-field {
-    flex: 1 1 7rem;
-    min-width: 6.5rem;
+    flex: none;
+    min-width: 0;
     margin: 0;
 }
 
 .timer-segment-config-field .field-label {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.2rem;
+}
+
+/* Override the global 45%-max select width so each dropdown fills its cell and
+   stops truncating labels like "Default". */
+.timer-segment-config-field .select {
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+    min-height: 2rem;
 }
 
 /* --- Updater ------------------------------------------------------------- */
