@@ -149,6 +149,35 @@ pub async fn enter_ap_mode() -> String {
     ssid
 }
 
+/// Boot-time provisioning fallback: if the robot comes up with NO saved Wi-Fi
+/// network (a wiped / factory-reset state, so it can never associate), bring up
+/// our setup hotspot after a grace period so it can be reconfigured from the web
+/// app. A config that merely fails to connect right now (transient outage) is
+/// left alone, and if we are already serving the AP we do nothing. This is how
+/// a factory reset — or any reset that clears the Wi-Fi config — lands on the
+/// clean Valenada flow on the next boot.
+pub async fn boot_provisioning_fallback() {
+    tokio::time::sleep(std::time::Duration::from_secs(75)).await;
+    if ap_mode_active().await {
+        return;
+    }
+    let status = sh(format!("wpa_cli -i {IFACE} status 2>/dev/null"))
+        .await
+        .unwrap_or_default();
+    if field(&status, "wpa_state") == Some("COMPLETED") {
+        return; // already connected
+    }
+    // Only auto-provision when there is genuinely no network to join.
+    if std::fs::read_to_string(WPA_CONF)
+        .unwrap_or_default()
+        .contains("network={")
+    {
+        return;
+    }
+    crate::log_info!("wifi: unprovisioned at boot — starting setup hotspot");
+    enter_ap_mode().await;
+}
+
 #[async_trait::async_trait]
 impl WifiConfigurationCapability for B108glWifiConfiguration {
     async fn get_wifi_status(&self) -> CapResult<ValetudoWifiStatus> {

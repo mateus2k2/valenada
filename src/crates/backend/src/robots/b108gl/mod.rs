@@ -336,6 +336,10 @@ impl ValetudoRobot for B108glValetudoRobot {
 
     fn startup(&self) {
         self.transport.start();
+        // If the robot booted unprovisioned (e.g. a factory reset wiped its
+        // Wi-Fi config), come up as our setup hotspot so it can be reconfigured
+        // from the web app with no SSH/ADB/cloud.
+        tokio::spawn(capabilities::wifi::boot_provisioning_fallback());
     }
 
     async fn poll_state(&self) -> Result<RobotState, String> {

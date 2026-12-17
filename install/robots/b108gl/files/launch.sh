@@ -85,6 +85,21 @@ if [ -f /data/etc/hosts ] && ! grep -q ot.io.mi.com /etc/hosts 2>/dev/null; then
     mount --bind /data/etc/hosts /etc/hosts && echo "[launch] hosts bound"
 fi
 
+# Make the two physical buttons' Wi-Fi reset enter Valenada's own clean setup
+# hotspot instead of the stock wipe + Mi-Home "aw_ap001" flow. The rootfs is
+# read-only squashfs, so we overlay a wrapper over /usr/bin/miiot_server.sh with
+# a bind-mount (the same trick the firmware uses for miiot_client.sh). The stock
+# script is kept on /data so the wrapper can pass every other subcommand through.
+# Idempotent: bind-mounts don't survive a reboot, so re-apply each boot.
+if [ -f /data/rusttest/miiot_server.sh ] && ! grep -q Valenada /usr/bin/miiot_server.sh 2>/dev/null; then
+    [ -f /data/rusttest/miiot_server.orig.sh ] \
+        || cp /usr/bin/miiot_server.sh /data/rusttest/miiot_server.orig.sh
+    chmod +x /data/rusttest/miiot_server.sh /data/rusttest/miiot_server.orig.sh \
+             /data/rusttest/valenada-ap.sh 2>/dev/null
+    mount --bind /data/rusttest/miiot_server.sh /usr/bin/miiot_server.sh \
+        && echo "[launch] wifi-reset intercept bound"
+fi
+
 if [ -x /data/rusttest/valetudo ]; then
     VALETUDO_CONFIG_PATH=/data/rusttest/valetudo-ha.json \
     VALETUDO_LOG_PATH=/mnt/milog/valetudo.log \
