@@ -14,11 +14,11 @@ pub mod transport;
 
 use crate::config::Configuration;
 use crate::core::capabilities::{
-    basic_control, combined_virtual_restrictions, consumable_monitoring, do_not_disturb,
-    go_to_location, locate, manual_control, mapping_pass,
-    map_segment_edit, map_segment_rename, map_segmentation, preset_selection, simple_toggle,
-    speaker_volume_control, statistics, voice_pack_management, wifi_configuration, zone_cleaning,
-    CapabilityType,
+    basic_control, carpet_sensor_mode_control, combined_virtual_restrictions,
+    consumable_monitoring, do_not_disturb, go_to_location, locate, manual_control, map_reset,
+    mapping_pass, map_segment_edit, map_segment_rename, map_segmentation, preset_selection, quirks,
+    simple_toggle, speaker_test, speaker_volume_control, statistics, voice_pack_management,
+    wifi_configuration, wifi_scan, zone_cleaning, CapabilityType,
 };
 use crate::core::{ModelDetails, RobotCore, RobotState, ValetudoRobot, PROPERTY_FIRMWARE_VERSION};
 use crate::events::ValetudoEventStore;
@@ -134,6 +134,19 @@ impl B108glValetudoRobot {
         core.register_capability(go_to_location::register(
             capabilities::B108glGoToLocation::new(transport.clone(), core.clone()),
         ));
+        core.register_capability(map_reset::register(capabilities::B108glMapReset::new(
+            transport.clone(),
+        )));
+        core.register_capability(speaker_test::register(capabilities::B108glSpeakerTest::new(
+            transport.clone(),
+        )));
+        core.register_capability(carpet_sensor_mode_control::register(
+            capabilities::B108glCarpetSensorMode::new(transport.clone()),
+        ));
+        core.register_capability(quirks::register(capabilities::B108glQuirks::new(
+            transport.clone(),
+        )));
+        core.register_capability(wifi_scan::register(capabilities::B108glWifiScan::new()));
 
         Arc::new(Self {
             core,
