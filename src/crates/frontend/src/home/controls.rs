@@ -3,7 +3,7 @@
 use super::logic::{
     basic_control_buttons, battery_label, battery_levels, battery_tone, dock_components,
     dock_components_tone, dock_status, preset_friendly_name, preset_index, robot_status,
-    selectable_presets, status_text, DockContext, Tone,
+    selectable_presets, DockContext, Tone,
 };
 use crate::api::client;
 use crate::api::store::{use_store, Query};
@@ -11,10 +11,11 @@ use crate::api::types::{
     capability_to_preset_type, BasicControlCommand, Capability, DockTriggerCommand,
 };
 use crate::components::{ConfirmationDialog, ControlsCard, IconView, Spinner};
+use crate::i18n::tr;
 use crate::icons::{preset_icon, Icon, PresetKind};
 use crate::util::format::{stat_name, stat_value};
 use leptos::prelude::*;
-use valetudo_types::state::{DockStatusValue, StateAttribute};
+use valetudo_types::state::{DockStatusValue, StateAttribute, StatusFlag};
 
 #[component]
 fn BasicControls() -> impl IntoView {
@@ -47,7 +48,9 @@ fn BasicControls() -> impl IntoView {
                     return view! { <div class="skeleton"></div> }.into_any();
                 }
                 let Some((value, flag)) = status.get() else {
-                    return view! { <p class="error-text">"Error loading basic controls"</p> }
+                    return view! {
+                        <p class="error-text">{tr("Error loading basic controls")}</p>
+                    }
                         .into_any();
                 };
                 view! {
@@ -64,8 +67,8 @@ fn BasicControls() -> impl IntoView {
                                 view! {
                                     <button
                                         class="btn"
-                                        title=button.label
-                                        aria-label=button.label
+                                        title=tr(button.label)
+                                        aria-label=tr(button.label)
                                         disabled=move || !button.enabled || executing.get()
                                         on:click=move |_| send(button.command)
                                     >
@@ -81,14 +84,14 @@ fn BasicControls() -> impl IntoView {
         </section>
         <ConfirmationDialog
             open=confirm_open
-            title="Are you sure you want to start a full cleanup?"
+            title=tr("Are you sure you want to start a full cleanup?")
             on_accept=Callback::new(move |()| execute(BasicControlCommand::Start))
         >
-            <p>"You currently have a pending MapAction."</p>
+            <p>{tr("You currently have a pending MapAction.")}</p>
             <p>
-                <strong>"Hint:"</strong>
+                <strong>{tr("Hint:")}</strong>
                 <br/>
-                "You might instead be looking for the button on the bottom right of the map."
+                {tr("You might instead be looking for the button on the bottom right of the map.")}
             </p>
         </ConfirmationDialog>
     }
@@ -106,15 +109,24 @@ fn RobotStatus() -> impl IntoView {
     let loading = Signal::derive(move || store.attributes.is_pending());
 
     view! {
-        <ControlsCard icon=Icon::Robot title="Robot" loading=loading>
+        <ControlsCard icon=Icon::Robot title=tr("Robot") loading=loading>
             {move || {
                 if store.attributes.is_error() {
-                    view! { <p class="error-text">"Error loading robot state"</p> }.into_any()
+                    view! { <p class="error-text">{tr("Error loading robot state")}</p> }.into_any()
                 } else {
                     status
                         .get()
                         .map(|(value, flag)| {
-                            view! { <span class="overline">{status_text(value, flag)}</span> }
+                            let text = if flag == StatusFlag::None {
+                                tr(value.as_str())
+                            } else {
+                                format!(
+                                    "{} \u{2013} {}",
+                                    tr(value.as_str()),
+                                    tr(flag.as_str()),
+                                )
+                            };
+                            view! { <span class="overline">{text}</span> }
                         })
                         .into_any()
                 }
@@ -168,7 +180,7 @@ fn preset_mark(capability: Capability, preset: &str) -> AnyView {
             </svg>
         }
         .into_any(),
-        None => preset_friendly_name(preset).to_owned().into_any(),
+        None => tr(preset_friendly_name(preset)).into_any(),
     }
 }
 
@@ -238,7 +250,7 @@ fn PresetSelection(capability: Capability, label: &'static str, icon: Icon) -> i
         <section class="card">
             <header class="card-header clickable" on:click=move |_| open.update(|o| *o = !*o)>
                 <IconView icon=icon/>
-                <h2>{label}</h2>
+                <h2>{tr(label)}</h2>
                 <Show when=pending>
                     <Spinner/>
                 </Show>
@@ -246,7 +258,7 @@ fn PresetSelection(capability: Capability, label: &'static str, icon: Icon) -> i
                 <Show when=move || !pending()>
                     <span class="preset-value">
                         {move || {
-                            current.get().map(|c| preset_friendly_name(&c).to_owned()).unwrap_or_default()
+                            current.get().map(|c| tr(preset_friendly_name(&c))).unwrap_or_default()
                         }}
                     </span>
                 </Show>
@@ -262,7 +274,7 @@ fn PresetSelection(capability: Capability, label: &'static str, icon: Icon) -> i
                     }
                     if presets_query.is_error() || current.get().is_none() {
                         return view! {
-                            <p class="error-text">"Error loading " {capability.as_str()}</p>
+                            <p class="error-text">{tr("Error loading")} " " {capability.as_str()}</p>
                         }
                             .into_any();
                     }
@@ -275,7 +287,7 @@ fn PresetSelection(capability: Capability, label: &'static str, icon: Icon) -> i
                             min="0"
                             max=max
                             step="1"
-                            aria-label=label
+                            aria-label=tr(label)
                             prop:value=move || slider_value().to_string()
                             on:input=move |ev| {
                                 picked.set(event_target_value(&ev).parse().ok());
@@ -291,7 +303,7 @@ fn PresetSelection(capability: Capability, label: &'static str, icon: Icon) -> i
                                 .into_iter()
                                 .enumerate()
                                 .map(|(index, preset)| {
-                                    let name = preset_friendly_name(&preset).to_owned();
+                                    let name = tr(preset_friendly_name(&preset));
                                     view! {
                                         <button
                                             class="slider-mark"
@@ -334,9 +346,9 @@ fn DockComponents() -> impl IntoView {
         <Show when=move || !components.get().is_empty()>
             <div class="outlined">
                 <div class="row clickable" on:click=move |_| expanded.update(|e| *e = !*e)>
-                    <span class="subtitle grow">"Components"</span>
+                    <span class="subtitle grow">{tr("Components")}</span>
                     <span class="caption strong" style:color=move || tone().css_var()>
-                        {move || if tone() == Tone::Green { "OK" } else { "Not OK" }}
+                        {move || if tone() == Tone::Green { tr("OK") } else { tr("Not OK") }}
                     </span>
                     {move || {
                         let icon = if expanded.get() { Icon::ExpandLess } else { Icon::ExpandMore };
@@ -351,9 +363,9 @@ fn DockComponents() -> impl IntoView {
                             .map(|c| {
                                 view! {
                                     <div class="dock-component">
-                                        <span>{c.label}</span>
+                                        <span>{tr(c.label)}</span>
                                         <span class="caption strong" style:color=c.tone.css_var()>
-                                            {c.status_text}
+                                            {tr(c.status_text)}
                                         </span>
                                     </div>
                                 }
@@ -413,18 +425,20 @@ fn Dock() -> impl IntoView {
     };
 
     view! {
-        <ControlsCard icon=Icon::Dock title="Dock" loading=loading pending=feedback_pending>
+        <ControlsCard icon=Icon::Dock title=tr("Dock") loading=loading pending=feedback_pending>
             {move || {
                 // The dock state only matters to robots that can wash or dry.
                 let state_missing = (clean_supported || dry_supported) && dock_state.get().is_none();
                 let Some(ctx) = context.get().filter(|_| !state_missing) else {
-                    return view! { <p class="error-text">"Error loading dock controls"</p> }
+                    return view! {
+                        <p class="error-text">{tr("Error loading dock controls")}</p>
+                    }
                         .into_any();
                 };
                 let (clean, dry, empty) = (ctx.clean_button(), ctx.dry_button(), ctx.empty_button());
                 view! {
                     <span class="overline">
-                        {dock_state.get().unwrap_or(DockStatusValue::Idle).as_str()}
+                        {tr(dock_state.get().unwrap_or(DockStatusValue::Idle).as_str())}
                     </span>
                     <DockComponents/>
                     <div class="row wrap dock-buttons">
@@ -448,7 +462,7 @@ fn Dock() -> impl IntoView {
                                         }
                                     >
                                         <IconView icon=Icon::Water/>
-                                        {clean.label}
+                                        {tr(clean.label)}
                                     </button>
                                 }
                             })}
@@ -472,7 +486,7 @@ fn Dock() -> impl IntoView {
                                         }
                                     >
                                         <IconView icon=Icon::Wind/>
-                                        {dry.label}
+                                        {tr(dry.label)}
                                     </button>
                                 }
                             })}
@@ -493,7 +507,7 @@ fn Dock() -> impl IntoView {
                                         }
                                     >
                                         <IconView icon=Icon::Trash/>
-                                        {empty.label}
+                                        {tr(empty.label)}
                                     </button>
                                 }
                             })}
@@ -525,13 +539,14 @@ fn Attachments() -> impl IntoView {
     let loading = Signal::derive(move || store.attributes.is_pending());
 
     view! {
-        <ControlsCard icon=Icon::Attachment title="Attachments" loading=loading>
+        <ControlsCard icon=Icon::Attachment title=tr("Attachments") loading=loading>
             {move || match attachments.get() {
                 None => {
-                    view! { <p class="error-text">"Error loading attachment state"</p> }.into_any()
+                    view! { <p class="error-text">{tr("Error loading attachment state")}</p> }
+                        .into_any()
                 }
                 Some(list) if list.is_empty() => {
-                    view! { <p class="secondary-text">"No attachments found"</p> }.into_any()
+                    view! { <p class="secondary-text">{tr("No attachments found")}</p> }.into_any()
                 }
                 Some(list) => {
                     view! {
@@ -562,10 +577,13 @@ fn CurrentStatistics() -> impl IntoView {
     let loading = Signal::derive(move || statistics.is_pending());
 
     view! {
-        <ControlsCard icon=Icon::Statistics title="Current Statistics" loading=loading>
+        <ControlsCard icon=Icon::Statistics title=tr("Current Statistics") loading=loading>
             {move || match statistics.data() {
                 None => {
-                    view! { <p class="error-text">"Error loading current statistics"</p> }.into_any()
+                    view! {
+                        <p class="error-text">{tr("Error loading current statistics")}</p>
+                    }
+                        .into_any()
                 }
                 Some(stats) => {
                     view! {

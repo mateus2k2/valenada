@@ -15,11 +15,12 @@ use crate::components::{
     Markdown, PaperContainer, SelectListMenuItem, SelectOption, SpacerListMenuItem,
     TextEditModalListMenuItem,
 };
+use crate::i18n::{active, tr, Lang, LANG_KEY};
 use crate::icons::Icon;
 use crate::options::settings_logic::{
     duststreamer_path, sanitize_friendly_name, understand_label, UPDATE_PROVIDERS,
 };
-use crate::util::browser::Listener;
+use crate::util::browser::{local_storage_set, Listener};
 use leptos::prelude::*;
 
 const FRIENDLY_NAME_DESCRIPTION: &str =
@@ -191,6 +192,30 @@ fn UpdateProviderItem() -> impl IntoView {
                     async move { client::send_updater_configuration(&new).await },
                     move |()| config.refetch(),
                 );
+            }
+        />
+    }
+}
+
+/// The language switcher. Changing the language writes `localStorage` and
+/// reloads the page so every `tr` call re-reads the active language (the
+/// i18n layer is intentionally non-reactive).
+#[component]
+fn LanguageItem() -> impl IntoView {
+    let options = vec![
+        SelectOption::new(Lang::En.code(), "English"),
+        SelectOption::new(Lang::PtBr.code(), "Português (Brasil)"),
+    ];
+    view! {
+        <SelectListMenuItem
+            icon=Icon::Docs
+            primary_label=tr("Language")
+            secondary_label=tr("Select the language used by the Valenada UI")
+            options=Signal::derive(move || options.clone())
+            value=Signal::derive(|| active().code().to_string())
+            on_change=move |code: String| {
+                local_storage_set(LANG_KEY, &code);
+                let _ = window().location().reload();
             }
         />
     }
@@ -431,9 +456,11 @@ pub fn ValetudoOptions() -> impl IntoView {
     view! {
         <PaperContainer>
             <ListMenu
-                primary_header="Valenada Options"
-                secondary_header="Tunables and actions provided by Valenada"
+                primary_header=tr("Valenada Options")
+                secondary_header=tr("Tunables and actions provided by Valenada")
             >
+                <LanguageItem/>
+                <SpacerListMenuItem/>
                 <ConfigRestoreItem/>
                 <SpacerListMenuItem/>
                 <FriendlyNameItem/>
@@ -441,8 +468,8 @@ pub fn ValetudoOptions() -> impl IntoView {
                 <LinkListMenuItem
                     url="/options/valetudo/analytics"
                     icon=Icon::Statistics
-                    primary_label="Analytics"
-                    secondary_label="Learn how we use your data"
+                    primary_label=tr("Analytics")
+                    secondary_label=tr("Learn how we use your data")
                 />
                 {duststreaming
                     .then(|| {

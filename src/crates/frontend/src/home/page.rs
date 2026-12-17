@@ -6,6 +6,7 @@
 
 use super::ControlsBody;
 use crate::components::{IconView, Logo};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::map::live_map::LiveMapPage;
 use leptos::prelude::*;
@@ -24,7 +25,7 @@ pub fn HomePage() -> impl IntoView {
                 </div>
                 <button
                     class="sheet-handle"
-                    aria-label="Toggle controls"
+                    aria-label=tr("Toggle controls")
                     on:click=move |_| controls_open.update(|o| *o = !*o)
                 >
                     <Logo/>

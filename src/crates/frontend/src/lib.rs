@@ -7,6 +7,7 @@
 
 pub mod api;
 pub mod home;
+pub mod i18n;
 pub mod icons;
 pub mod map;
 pub mod options;

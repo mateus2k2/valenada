@@ -6,6 +6,7 @@
 //! error view says what went wrong and retries without reloading the page.
 
 use super::Spinner;
+use crate::i18n::tr;
 use crate::util::splash_hints::{HintDeck, FIRST_HINT_DELAY_MS, HINT_INTERVAL_MS};
 use leptos::leptos_dom::helpers::TimeoutHandle;
 use leptos::prelude::*;
@@ -82,10 +83,12 @@ pub fn Splash(
                             class="splash-logo"
                             inner_html=include_str!("../../assets/valetudo_sad.svg")
                         ></span>
-                        <p class="splash-message secondary-text">"Something went wrong."</p>
+                        <p class="splash-message secondary-text">
+                            {tr("Something went wrong.")}
+                        </p>
                         <p class="error-text">{move || error.get()}</p>
                         <button class="btn" on:click=move |_| on_retry.run(())>
-                            "Retry"
+                            {tr("Retry")}
                         </button>
                     }
                         .into_any()

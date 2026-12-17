@@ -4,6 +4,7 @@ use super::{ConfirmationDialog, Dialog, IconView, Spinner};
 use crate::api::client;
 use crate::api::store::{use_store, Query};
 use crate::api::types::{BasicControlCommand, Capability};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 
@@ -19,8 +20,8 @@ fn MenuRow(
         <div class="menu-row">
             <IconView icon=icon/>
             <div class="menu-row-text">
-                <span>{primary}</span>
-                <span class="secondary-text">{secondary}</span>
+                <span>{tr(primary)}</span>
+                <span class="secondary-text">{tr(secondary)}</span>
             </div>
             {children()}
         </div>
@@ -79,11 +80,17 @@ fn ConfirmedActionRow(
                 disabled=move || loading.get()
                 on:click=move |_| confirm_open.set(true)
             >
-                {move || if loading.get() { view! { <Spinner/> }.into_any() } else { "Go".into_any() }}
+                {move || {
+                    if loading.get() {
+                        view! { <Spinner/> }.into_any()
+                    } else {
+                        tr("Go").into_any()
+                    }
+                }}
             </button>
         </MenuRow>
-        <ConfirmationDialog open=confirm_open title=dialog_title on_accept=action>
-            <p>{dialog_body}</p>
+        <ConfirmationDialog open=confirm_open title=tr(dialog_title) on_accept=action>
+            <p>{tr(dialog_body)}</p>
         </ConfirmationDialog>
     }
 }
@@ -130,27 +137,37 @@ pub fn WelcomeDialog(open: Signal<bool>, hide: Callback<()>) -> impl IntoView {
     };
 
     view! {
-        <Dialog open=open title="Welcome to Valenada">
+        <Dialog open=open title=tr("Welcome to Valenada")>
             <div class="dialog-content">
                 <p>
-                    "It looks like it might be the first time that you're using Valenada on this robot."
+                    {tr(
+                        "It looks like it might be the first time that you're using Valenada on this robot.",
+                    )}
                 </p>
                 <p>
-                    "The first step is usually to let the robot create a new map of your home. "
-                    "Depending on your firmware, the map will allow you to clean specific rooms, add virtual walls and more."
+                    {tr("The first step is usually to let the robot create a new map of your home. ")}
+                    {tr(
+                        "Depending on your firmware, the map will allow you to clean specific rooms, add virtual walls and more.",
+                    )}
                 </p>
                 <p>
-                    "There are some variations in the map creation process based on the model of robot. "
-                    "For example, some robots might require you to enable map persistence first, whereas others might offer a dedicated Mapping Pass."
+                    {tr(
+                        "There are some variations in the map creation process based on the model of robot. ",
+                    )}
+                    {tr(
+                        "For example, some robots might require you to enable map persistence first, whereas others might offer a dedicated Mapping Pass.",
+                    )}
                 </p>
-                <p>"For the initial mapping, please ensure that:"</p>
+                <p>{tr("For the initial mapping, please ensure that:")}</p>
                 <ul>
-                    <li>"the robot is docked"</li>
-                    <li>"all relevant doors are open"</li>
-                    <li>"there are no loose cables lying around"</li>
-                    <li>"all areas you don't want it to go are blocked off"</li>
+                    <li>{tr("the robot is docked")}</li>
+                    <li>{tr("all relevant doors are open")}</li>
+                    <li>{tr("there are no loose cables lying around")}</li>
+                    <li>{tr("all areas you don't want it to go are blocked off")}</li>
                 </ul>
-                <p>"With that done, here's what you'll need to let your robot create a new map:"</p>
+                <p>
+                    {tr("With that done, here's what you'll need to let your robot create a new map:")}
+                </p>
                 {persistent_map.then(|| view! { <div class="card raised"><PersistentMapSwitch/></div> })}
                 {mapping_pass
                     .then(|| {
@@ -185,20 +202,22 @@ pub fn WelcomeDialog(open: Signal<bool>, hide: Callback<()>) -> impl IntoView {
                         }
                     })}
                 <p>
-                    "While watching your robot zip around, you might want to "
+                    {tr("While watching your robot zip around, you might want to ")}
                     <a href="https://github.com/sponsors/Hypfer" target="_blank" rel="noopener">
-                        "consider donating"
+                        {tr("consider donating")}
                     </a> ". "
-                    "If you'd rather decide later, the donation link can also be found hiding unobtrusively at the bottom of the sidebar menu."
+                    {tr(
+                        "If you'd rather decide later, the donation link can also be found hiding unobtrusively at the bottom of the sidebar menu.",
+                    )}
                 </p>
-                <p>"Now, please enjoy your cloud-free robot :)"</p>
+                <p>{tr("Now, please enjoy your cloud-free robot :)")}</p>
             </div>
             <div class="dialog-actions">
                 <button class="btn text" on:click=move |_| hide.run(())>
-                    "Hide"
+                    {tr("Hide")}
                 </button>
                 <button class="btn text" disabled=move || dismissing.get() on:click=dismiss>
-                    "Do not show again"
+                    {tr("Do not show again")}
                 </button>
             </div>
         </Dialog>

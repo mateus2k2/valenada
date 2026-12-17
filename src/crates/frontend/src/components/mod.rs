@@ -40,6 +40,7 @@ pub use splash::Splash;
 pub use welcome_dialog::WelcomeDialog;
 
 use crate::api::store::use_store;
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 
@@ -74,7 +75,7 @@ pub fn Logo() -> impl IntoView {
 #[component]
 pub fn ControlsCard(
     icon: Icon,
-    title: &'static str,
+    #[prop(into)] title: String,
     /// Shows a spinner next to the title.
     #[prop(into, optional)]
     pending: Signal<bool>,
@@ -143,7 +144,7 @@ pub fn ConfirmationDialog(
             <div class="dialog-content">{children()}</div>
             <div class="dialog-actions">
                 <button class="btn text" on:click=move |_| open.set(false)>
-                    "No"
+                    {tr("No")}
                 </button>
                 <button
                     class="btn text"
@@ -152,7 +153,7 @@ pub fn ConfirmationDialog(
                         on_accept.run(());
                     }
                 >
-                    "Yes"
+                    {tr("Yes")}
                 </button>
             </div>
         </Dialog>
@@ -185,13 +186,13 @@ pub fn NotPorted(title: &'static str, route: &'static str, source: &'static str)
     view! {
         <div class="page">
             <section class="card not-ported">
-                <h2>{title}</h2>
-                <p>"This page has not been ported to the Rust frontend yet."</p>
+                <h2>{tr(title)}</h2>
+                <p>{tr("This page has not been ported to the Rust frontend yet.")}</p>
                 <p class="secondary-text">
                     "Route " <code>{route}</code> " \u{2013} original: " <code>{source}</code>
                 </p>
                 <a class="btn" href="#/">
-                    "Back to Home"
+                    {tr("Back to Home")}
                 </a>
             </section>
         </div>

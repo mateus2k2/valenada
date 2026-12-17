@@ -4,6 +4,7 @@ use super::{IconView, ValetudoEvents};
 use crate::api::store::use_store;
 use crate::api::types::Capability;
 use crate::app::use_theme;
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::router::{drawer_item_enabled, drawer_items, href, resolve, use_location, MenuKind};
 use leptos::prelude::*;
@@ -13,7 +14,7 @@ fn ExternalLink(href: &'static str, icon: Icon, label: &'static str) -> impl Int
     view! {
         <a class="drawer-item" href=href target="_blank" rel="noopener">
             <IconView icon=icon/>
-            <span>{label}</span>
+            <span>{tr(label)}</span>
         </a>
     }
 }
@@ -37,7 +38,7 @@ pub fn AppBar() -> impl IntoView {
             {move || match parent() {
                 Some(parent) => {
                     view! {
-                        <a class="icon-button" href=href(parent) aria-label="back" title="Back">
+                        <a class="icon-button" href=href(parent) aria-label="back" title=tr("Back")>
                             <IconView icon=Icon::Back/>
                         </a>
                     }
@@ -48,7 +49,7 @@ pub fn AppBar() -> impl IntoView {
                         <button
                             class="icon-button"
                             aria-label="menu"
-                            title="Menu"
+                            title=tr("Menu")
                             on:click=move |_| {
                                 // The camera entry follows a setting that may
                                 // have been changed on the options page.
@@ -66,7 +67,7 @@ pub fn AppBar() -> impl IntoView {
                         .into_any()
                 }
             }}
-            <h1 class="app-bar-title">{move || current.get().title}</h1>
+            <h1 class="app-bar-title">{move || tr(current.get().title)}</h1>
             <ValetudoEvents/>
         </header>
 
@@ -85,7 +86,8 @@ pub fn AppBar() -> impl IntoView {
                         .filter(|item| drawer_item_enabled(item.route, duststreaming_enabled))
                         .map(|item| match item.kind {
                             MenuKind::Subheader => {
-                                view! { <div class="drawer-subheader">{item.title}</div> }.into_any()
+                                view! { <div class="drawer-subheader">{tr(item.title)}</div> }
+                                    .into_any()
                             }
                             _ => {
                                 view! {
@@ -95,7 +97,7 @@ pub fn AppBar() -> impl IntoView {
                                         href=href(item.route)
                                     >
                                         {item.icon.map(|icon| view! { <IconView icon=icon/> })}
-                                        <span>{item.title}</span>
+                                        <span>{tr(item.title)}</span>
                                     </a>
                                 }
                                     .into_any()
@@ -107,7 +109,7 @@ pub fn AppBar() -> impl IntoView {
             <hr/>
             <label class="drawer-item">
                 <IconView icon=Icon::DarkMode/>
-                <span>"Dark mode"</span>
+                <span>{tr("Dark mode")}</span>
                 <span class="switch">
                     <input
                         type="checkbox"
@@ -117,7 +119,7 @@ pub fn AppBar() -> impl IntoView {
                     <span class="switch-track"></span>
                 </span>
             </label>
-            <div class="drawer-subheader">"Links"</div>
+            <div class="drawer-subheader">{tr("Links")}</div>
             <ExternalLink href="./swagger/" icon=Icon::Code label="Swagger UI"/>
             <hr/>
             <ExternalLink href="https://valetudo.cloud" icon=Icon::Docs label="Docs"/>
