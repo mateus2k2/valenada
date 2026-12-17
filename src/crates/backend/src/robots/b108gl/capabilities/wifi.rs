@@ -67,6 +67,88 @@ fn wpa_escape(s: &str) -> String {
         .collect()
 }
 
+/// The provisioning AP's address (matches the stock firmware's AP subnet, so
+/// the bundled `/etc/udhcpd.conf` — router 192.168.14.1 — works unchanged).
+pub const AP_IP: &str = "192.168.14.1";
+/// How long the provisioning AP stays up with no completed re-provisioning
+/// before we restore the known-good STA connection, so a half-finished
+/// re-provision can never strand the robot off the network.
+const AP_AUTO_REVERT_SECS: u64 = 600;
+
+/// True while we are serving a provisioning access point (hostapd running).
+pub async fn ap_mode_active() -> bool {
+    sh("pgrep hostapd 2>/dev/null".into())
+        .await
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false)
+}
+
+/// This robot's provisioning SSID: `Valenada-<last 4 hex of the wlan0 MAC>`.
+async fn ap_ssid() -> String {
+    let mac = std::fs::read_to_string("/sys/class/net/wlan0/address").unwrap_or_default();
+    let hex: Vec<char> = mac.trim().chars().filter(char::is_ascii_hexdigit).collect();
+    let tail: String = hex.iter().rev().take(4).rev().collect::<String>().to_uppercase();
+    if tail.is_empty() {
+        "Valenada".into()
+    } else {
+        format!("Valenada-{tail}")
+    }
+}
+
+/// Bring `wlan0` up as an OPEN provisioning AP at [`AP_IP`] (hostapd + udhcpd).
+/// The daemon is bound on all interfaces, so it is then reachable at
+/// `http://192.168.14.1:8080`. The known-good STA config ([`WPA_CONF`]) is left
+/// untouched, so a reboot always returns to normal Wi-Fi.
+async fn bring_up_ap(ssid: &str) {
+    crate::log_info!("wifi: entering provisioning AP mode (ssid {ssid}, {AP_IP})");
+    let conf = format!(
+        "interface={IFACE}\nctrl_interface=/var/run/hostapd\nssid={ssid}\n\
+         channel=6\nhw_mode=g\nignore_broadcast_ssid=0\n"
+    );
+    let _ = std::fs::write("/tmp/valenada-hostapd.conf", conf);
+    sh(format!(
+        "killall -9 udhcpc wpa_supplicant hostapd udhcpd 2>/dev/null; sleep 1; \
+         ifconfig {IFACE} up; ifconfig {IFACE} {AP_IP} netmask 255.255.255.0; \
+         hostapd /tmp/valenada-hostapd.conf -B; \
+         cp /etc/udhcpd.conf /tmp/valenada-udhcpd.conf; \
+         touch /var/lib/misc/udhcpd.leases; \
+         udhcpd /tmp/valenada-udhcpd.conf"
+    ))
+    .await;
+}
+
+/// Switch `wlan0` back to client (STA) mode using the current [`WPA_CONF`]
+/// (validated live: kill AP, re-associate, renew DHCP).
+async fn restore_sta() {
+    crate::log_info!("wifi: restoring STA (client) connection from {WPA_CONF}");
+    sh(format!(
+        "killall -9 hostapd udhcpd 2>/dev/null; \
+         ifconfig {IFACE} down; ifconfig {IFACE} up; iwconfig {IFACE} mode Managed; \
+         mkdir -p /var/run/wpa_supplicant; \
+         wpa_supplicant -Dnl80211 -i{IFACE} -c {WPA_CONF} -B; \
+         udhcpc -i {IFACE} -q"
+    ))
+    .await;
+}
+
+/// Enter provisioning AP mode and return the SSID to show the user. The actual
+/// radio switch is delayed ~1.5 s so the HTTP response reaches the browser
+/// before the LAN connection drops. An auto-revert watchdog restores STA if the
+/// user never completes re-provisioning.
+pub async fn enter_ap_mode() -> String {
+    let ssid = ap_ssid().await;
+    let ssid_bg = ssid.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        bring_up_ap(&ssid_bg).await;
+        tokio::time::sleep(std::time::Duration::from_secs(AP_AUTO_REVERT_SECS)).await;
+        if ap_mode_active().await {
+            restore_sta().await;
+        }
+    });
+    ssid
+}
+
 #[async_trait::async_trait]
 impl WifiConfigurationCapability for B108glWifiConfiguration {
     async fn get_wifi_status(&self) -> CapResult<ValetudoWifiStatus> {
@@ -146,13 +228,20 @@ impl WifiConfigurationCapability for B108glWifiConfiguration {
         std::fs::write(&tmp, conf.as_bytes()).map_err(|e| CapabilityError::msg(e.to_string()))?;
         std::fs::rename(&tmp, WPA_CONF).map_err(|e| CapabilityError::msg(e.to_string()))?;
 
-        // Reload the supplicant so it joins the new network; renew DHCP.
-        sh(format!(
-            "wpa_cli -i {IFACE} reconfigure >/dev/null 2>&1; \
-             sync; \
-             (killall -USR1 udhcpc 2>/dev/null; true)"
-        ))
-        .await;
+        sh("sync".into()).await;
+
+        // Join the new network. If we are currently serving the provisioning AP
+        // (hostapd up), switch the radio from AP back to STA with the new config;
+        // otherwise just reconfigure the already-running supplicant and renew DHCP.
+        if ap_mode_active().await {
+            restore_sta().await;
+        } else {
+            sh(format!(
+                "wpa_cli -i {IFACE} reconfigure >/dev/null 2>&1; \
+                 (killall -USR1 udhcpc 2>/dev/null; true)"
+            ))
+            .await;
+        }
 
         Ok(())
     }

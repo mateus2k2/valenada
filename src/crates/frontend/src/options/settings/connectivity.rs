@@ -432,6 +432,19 @@ pub fn WifiConnectivityPage() -> impl IntoView {
     let saving = RwSignal::new(false);
     let confirmation_open = RwSignal::new(false);
     let final_open = RwSignal::new(false);
+    let ap_dialog = RwSignal::new(false);
+    let ap_info = RwSignal::new(None::<client::ApModeInfo>);
+    let enter_ap = move |_| {
+        store.run_command(
+            saving,
+            "WifiAccessPoint",
+            async move { client::enter_ap_mode().await },
+            move |info: client::ApModeInfo| {
+                ap_info.set(Some(info));
+                ap_dialog.set(true);
+            },
+        );
+    };
     let touch = Callback::new(move |_: String| modified.set(true));
     let reconfigurable = Signal::derive(move || {
         properties.with(|p| p.is_some_and(|p| p.provisioned_reconfiguration_supported))
@@ -570,6 +583,18 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                         on_save=move |()| confirmation_open.set(true)
                     />
                 </Show>
+                <hr class="form-divider"/>
+                <h3 class="form-title">{tr("Wi-Fi setup hotspot")}</h3>
+                <div class="form-info">
+                    <InfoBox>
+                        <p class="info-text">
+                            {tr("Can't reach the robot on your network, or want a clean setup? Switch it to its own Wi-Fi setup hotspot and reconfigure from there — no reset buttons, no SSH, no app. The robot returns to its previous Wi-Fi by itself if you don't finish.")}
+                        </p>
+                    </InfoBox>
+                </div>
+                <button class="btn" on:click=enter_ap>
+                    {tr("Switch to setup hotspot (AP mode)")}
+                </button>
             </Show>
             <ConfirmationDialog
                 open=confirmation_open
@@ -596,6 +621,23 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                             let _ = window().location().reload();
                         }
                     >
+                        {tr("OK")}
+                    </button>
+                </div>
+            </Dialog>
+            <Dialog open=ap_dialog title=tr("Setup hotspot starting")>
+                <div class="dialog-content">
+                    <p>
+                        {tr("The robot is switching to a Wi-Fi setup hotspot. In about 15 seconds, connect your phone or computer to the open Wi-Fi network ")}
+                        <strong>{move || ap_info.get().map(|i| i.ssid).unwrap_or_default()}</strong>
+                        {tr(", then open ")}
+                        <strong>{move || ap_info.get().map(|i| i.url).unwrap_or_default()}</strong>
+                        {tr(" and set your home Wi-Fi there.")} <br/> <br/>
+                        {tr("If you don't finish, the robot returns to its previous Wi-Fi by itself after a few minutes.")}
+                    </p>
+                </div>
+                <div class="dialog-actions">
+                    <button class="btn text" on:click=move |_| ap_dialog.set(false)>
                         {tr("OK")}
                     </button>
                 </div>

@@ -445,6 +445,7 @@ impl ValetudoRobot for B108glValetudoRobot {
         Some(
             axum::Router::new()
                 .route("/mapup", any(mapup_handler))
+                .route("/api/v2/robot/wifi/apmode", put(wifi_apmode))
                 .route("/api/v2/robot/debug/sensors", get(debug_sensors::sensors_api))
                 .route("/api/v2/robot/camera/frame", get(camera_frame))
                 .route("/api/v2/robot/camera/stream", get(camera_stream))
@@ -855,6 +856,21 @@ async fn audio_file_put(
 ///
 /// `permanent-map` (7/5) is a JSON string `{"map_array":[{map_name, obj_name,
 /// map_id}, …]}`; `permanent-map-id` (7/6) is the active map's id.
+/// Bring up the on-device provisioning access point so Wi-Fi can be
+/// reconfigured entirely from the web app — no SSH or ADB. Returns the AP SSID;
+/// the radio switches ~1.5 s later (after this response is sent), then the
+/// daemon is reachable at `http://192.168.14.1:8080`. Applying a new network
+/// from the AP switches `wlan0` back to client mode (see `wifi.rs`); an
+/// auto-revert watchdog restores the previous Wi-Fi if it is never completed.
+async fn wifi_apmode() -> axum::Json<Json> {
+    let ssid = capabilities::wifi::enter_ap_mode().await;
+    axum::Json(json!({
+        "ssid": ssid,
+        "ip": capabilities::wifi::AP_IP,
+        "url": format!("http://{}:8080", capabilities::wifi::AP_IP),
+    }))
+}
+
 async fn maps_list(
     axum::extract::State(tx): axum::extract::State<Transport>,
 ) -> axum::response::Response {

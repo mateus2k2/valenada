@@ -503,6 +503,21 @@ pub async fn fetch_wifi_scan() -> Result<Vec<ValetudoWifiNetwork>> {
     get_cap(Capability::WifiScan).await
 }
 
+/// The setup hotspot the robot comes up as after [`enter_ap_mode`].
+#[derive(Clone, serde::Deserialize)]
+pub struct ApModeInfo {
+    pub ssid: String,
+    pub url: String,
+}
+
+/// Put the robot into a Wi-Fi setup hotspot (AP mode) so Wi-Fi can be
+/// reconfigured from the web app without SSH/ADB. Returns the hotspot SSID and
+/// the URL to reach the web app over it; the current LAN connection drops ~1.5s
+/// after this returns.
+pub async fn enter_ap_mode() -> Result<ApModeInfo> {
+    super::http::put_returning("/robot/wifi/apmode", &json!({})).await
+}
+
 // --- robot: manual control ---------------------------------------------------------------
 
 pub async fn fetch_manual_control_state() -> Result<SimpleToggleState> {
