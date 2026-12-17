@@ -49,6 +49,11 @@ pub struct B108glValetudoRobot {
     transport: Transport,
     /// mtime of the map object last loaded, to skip re-decoding an unchanged map.
     last_map: Mutex<Option<SystemTime>>,
+    /// Fault value (siid2/piid2) seen on the previous poll, to debounce a fault:
+    /// the firmware briefly parks a bogus multi-fault bitmask in this field while
+    /// the robot is re-localizing, so we only surface a fault that persists for
+    /// two polls in a row rather than flashing a scary error for one tick.
+    last_fault: Mutex<u32>,
 }
 
 impl B108glValetudoRobot {
@@ -156,6 +161,7 @@ impl B108glValetudoRobot {
             core,
             transport,
             last_map: Mutex::new(None),
+            last_fault: Mutex::new(0),
         })
     }
 
@@ -395,13 +401,25 @@ impl ValetudoRobot for B108glValetudoRobot {
             // A non-zero fault bitmask (siid2/piid2) means the robot is in an
             // error state; decode it and surface it as Valetudo's error status
             // (which also raises an error event). The firmware reports 0 when ok.
-            let fault = self.transport.prop_i64(2, 2).unwrap_or(0);
-            if fault != 0 {
+            //
+            // BUT while the robot is re-localizing it briefly parks a bogus
+            // multi-fault bitmask here (coredump + cliff + gyro + … all at once)
+            // for a single tick, which would flash a scary error. So debounce:
+            // only report a fault that is the SAME non-zero value on two
+            // consecutive polls; a one-poll transient is treated as healthy.
+            let fault = self.transport.prop_i64(2, 2).unwrap_or(0) as u32;
+            let stable = {
+                let mut last = self.last_fault.lock().unwrap();
+                let stable = fault != 0 && fault == *last;
+                *last = fault;
+                stable
+            };
+            if stable {
                 let error = serde_json::json!({
                     "__class": "ValetudoRobotError",
                     "metaData": {},
-                    "message": decode_fault(fault as u32),
-                    "vendorErrorCode": format!("0x{:x}", fault as u32),
+                    "message": decode_fault(fault),
+                    "vendorErrorCode": format!("0x{fault:x}"),
                 });
                 self.core.upsert_attribute(StateAttribute::status(
                     StatusValue::Error,
