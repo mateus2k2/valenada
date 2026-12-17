@@ -9,13 +9,17 @@ use crate::api::client;
 use crate::api::store::{use_store, Query};
 use crate::api::types::{
     capability_to_preset_type, BasicControlCommand, Capability, DockTriggerCommand,
+    ValetudoDataPointType,
 };
+use crate::map::layers::process_layers;
+use valetudo_types::map::{entity_type, LayerType};
+use valetudo_types::Json;
 use crate::components::{ConfirmationDialog, ControlsCard, IconView, Spinner};
 use crate::i18n::tr;
 use crate::icons::{preset_icon, Icon, PresetKind};
 use crate::util::format::{stat_name, stat_value};
 use leptos::prelude::*;
-use valetudo_types::state::{DockStatusValue, StateAttribute, StatusFlag};
+use valetudo_types::state::{DockStatusValue, StateAttribute, StatusFlag, StatusValue};
 
 #[component]
 fn BasicControls() -> impl IntoView {
@@ -608,6 +612,127 @@ fn CurrentStatistics() -> impl IntoView {
     }
 }
 
+/// Live cleaning progress: an overall coverage bar (area cleaned so far vs the
+/// map's total floor area) and the segment the robot is in right now. Shown only
+/// while the robot is actively cleaning. All derived from data we already have —
+/// current-statistics area, the map's layer areas, the robot-position entity and
+/// the per-pixel segment lookup — since the firmware reports no cleaning plan.
+#[component]
+fn CleaningProgress() -> impl IntoView {
+    let store = use_store();
+    let statistics = Query::new(client::fetch_current_statistics);
+    statistics.refetch_every(5_000);
+
+    let cleaning = Memo::new(move |_| {
+        matches!(
+            store.attributes.with(|a| a.and_then(|a| robot_status(a))),
+            Some((StatusValue::Cleaning, _))
+        )
+    });
+
+    // Area cleaned so far (cm²).
+    let cleaned = move || {
+        statistics.with(|s| {
+            s.and_then(|s| {
+                s.iter()
+                    .find(|d| d.type_ == ValetudoDataPointType::Area)
+                    .map(|d| d.value)
+            })
+            .unwrap_or(0.0)
+        })
+    };
+    // Total cleanable area (cm²): the floor plus all segment layers.
+    let total = Memo::new(move |_| {
+        store.map.with(|m| {
+            m.map(|m| {
+                m.layers
+                    .iter()
+                    .filter(|l| matches!(l.type_, LayerType::Floor | LayerType::Segment))
+                    .filter_map(|l| l.meta_data.get("area").and_then(Json::as_f64))
+                    .sum::<f64>()
+            })
+            .unwrap_or(0.0)
+        })
+    });
+    let percent = move || {
+        let t = total.get();
+        if t <= 0.0 {
+            0.0
+        } else {
+            (cleaned() / t * 100.0).clamp(0.0, 100.0)
+        }
+    };
+
+    // Per-pixel segment lookup, rebuilt only when the map changes.
+    let raster = Memo::new(move |_| {
+        store
+            .map
+            .with(|m| m.map(|m| process_layers(&m.layers, m.pixel_size, false, &[])))
+    });
+    let current_segment = move || {
+        store
+            .map
+            .with(|m| {
+                let m = m?;
+                let robot = m
+                    .entities
+                    .iter()
+                    .find(|e| e.type_ == entity_type::ROBOT_POSITION && e.points.len() == 2)?;
+                // Robot position is in cm; the lookup is in map pixels.
+                let (px, py) = (
+                    robot.points[0] as f64 / m.pixel_size as f64,
+                    robot.points[1] as f64 / m.pixel_size as f64,
+                );
+                let id = raster.with(|r| {
+                    r.as_ref()
+                        .and_then(|r| r.intersecting_segment(px, py).map(str::to_owned))
+                })?;
+                m.segments().into_iter().find(|s| s.id == id).map(|s| s.name)
+            })
+            .flatten()
+    };
+
+    view! {
+        <Show when=move || cleaning.get() fallback=|| ()>
+            <ControlsCard icon=Icon::Statistics title=tr("Cleaning Progress")>
+                <div class="clean-progress">
+                    <div class="clean-progress-bar">
+                        <div
+                            class="clean-progress-fill"
+                            style:width=move || format!("{:.0}%", percent())
+                        ></div>
+                    </div>
+                    <div class="clean-progress-meta">
+                        <span class="clean-progress-percent">
+                            {move || format!("{:.0}%", percent())}
+                        </span>
+                        <span class="subtitle">
+                            {move || {
+                                format!(
+                                    "{:.1} / {:.1} m²",
+                                    cleaned() / 10000.0,
+                                    total.get() / 10000.0,
+                                )
+                            }}
+                        </span>
+                    </div>
+                    {move || {
+                        current_segment()
+                            .map(|name| {
+                                view! {
+                                    <div class="clean-progress-segment">
+                                        <span class="subtitle">{tr("Now cleaning")}</span>
+                                        <span>{name}</span>
+                                    </div>
+                                }
+                            })
+                    }}
+                </div>
+            </ControlsCard>
+        </Show>
+    }
+}
+
 /// All controls, each shown only if the robot has the capability for it.
 #[component]
 pub fn ControlsBody() -> impl IntoView {
@@ -668,6 +793,7 @@ pub fn ControlsBody() -> impl IntoView {
             <Show when=has_attachments>
                 <Attachments/>
             </Show>
+            {supports(Capability::CurrentStatistics).then(|| view! { <CleaningProgress/> })}
             {supports(Capability::CurrentStatistics).then(|| view! { <CurrentStatistics/> })}
         </div>
     }

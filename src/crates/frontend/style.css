@@ -863,6 +863,44 @@ code {
     flex-direction: column;
 }
 
+/* Live cleaning progress card. */
+.clean-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.clean-progress-bar {
+    height: 0.55rem;
+    border-radius: 999px;
+    background: var(--divider);
+    overflow: hidden;
+}
+
+.clean-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--primary);
+    transition: width 0.6s ease;
+}
+
+.clean-progress-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.clean-progress-percent {
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.clean-progress-segment {
+    display: flex;
+    flex-direction: column;
+}
+
 /* --- map ----------------------------------------------------------------- */
 
 .map-container {
