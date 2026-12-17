@@ -60,6 +60,30 @@ pub fn should_evaluate_timers(
     }
 }
 
+/// Minute-of-day (0..1440) in the robot's local timezone for a UTC unix-ms,
+/// used to compare "now" against the local-time Do Not Disturb window.
+fn local_minutes_of_day(now_ms: i64) -> i64 {
+    (now_ms.div_euclid(MS_PER_MIN) + utc_offset_minutes()).rem_euclid(24 * 60)
+}
+
+/// The system's UTC offset in minutes, via `date +%z` (e.g. `-0300` -> -180).
+fn utc_offset_minutes() -> i64 {
+    let s = std::process::Command::new("date")
+        .arg("+%z")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .unwrap_or_default();
+    let s = s.trim();
+    if s.len() >= 5 && (s.starts_with('+') || s.starts_with('-')) {
+        let sign = if s.starts_with('-') { -1 } else { 1 };
+        if let (Ok(h), Ok(m)) = (s[1..3].parse::<i64>(), s[3..5].parse::<i64>()) {
+            return sign * (h * 60 + m);
+        }
+    }
+    0
+}
+
 /// The minutes to check at `now_ms`, given where the previous evaluation
 /// left off, and where the next one starts. Normally that is the one minute
 /// that just passed; after a late wake-up it is every minute missed. Without
@@ -176,6 +200,13 @@ impl Scheduler {
     /// skipped as a whole, with a warning.
     pub async fn execute_timer(&self, timer: &Json) -> Result<(), String> {
         let id = timer_id(timer);
+        // Respect the robot's Do Not Disturb window: a timer that comes due
+        // during quiet hours is skipped, so Valenada never starts a clean the
+        // robot's own DND would have blocked.
+        if self.in_dnd_window().await {
+            log_info!("Skipping timer {id}: within the Do Not Disturb window");
+            return Ok(());
+        }
         let Some(action_definition) = timer.get("action").filter(|a| !a.is_null()) else {
             return Err("Cannot read properties of undefined (reading 'type')".into());
         };
@@ -222,6 +253,42 @@ impl Scheduler {
             tokio::time::sleep(PRE_ACTION_SETTLE_TIME).await;
         }
         action.run(core).await
+    }
+
+    /// True if the robot has Do Not Disturb enabled and the current local time
+    /// is inside its quiet-hours window (so a scheduled timer should not fire).
+    /// Robots without the capability, or that error, are treated as not-in-DND.
+    async fn in_dnd_window(&self) -> bool {
+        use crate::core::capabilities::do_not_disturb::DoNotDisturbCapability;
+        use crate::core::capabilities::CapabilityType;
+        let Some(dnd) = self
+            .robot
+            .core()
+            .capability::<dyn DoNotDisturbCapability>(CapabilityType::DoNotDisturb)
+        else {
+            return false;
+        };
+        let Ok(cfg) = dnd.get_dnd_configuration().await else {
+            return false;
+        };
+        if cfg.enabled != Some(true) {
+            return false;
+        }
+        let (Some(sh), Some(sm), Some(eh), Some(em)) =
+            (cfg.start.hour, cfg.start.minute, cfg.end.hour, cfg.end.minute)
+        else {
+            return false;
+        };
+        let now = local_minutes_of_day(tools::now_ms());
+        let (start, end) = (sh * 60 + sm, eh * 60 + em);
+        if start == end {
+            false // zero-length window
+        } else if start < end {
+            (start..end).contains(&now)
+        } else {
+            // crosses midnight, e.g. 22:00 -> 08:00
+            now >= start || now < end
+        }
     }
 
     pub async fn shutdown(&self) {
