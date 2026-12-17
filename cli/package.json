@@ -1,7 +1,7 @@
 {
   "name": "valenada-cli",
   "version": "2.0.0",
-  "description": "Per-robot rooting and image tooling for Valenada (cloud-free robot vacuums). Produces rooted/baked NAND images; currently supports xiaomi.vacuum.b108gl.",
+  "description": "Per-robot rooting and image tooling for Valenada (cloud-free robot vacuums). Patches the misc partition to produce a rooted NAND dump; currently supports xiaomi.vacuum.b108gl.",
   "bin": {
     "valenada": "bin/valenada.js"
   },

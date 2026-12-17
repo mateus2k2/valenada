@@ -34,7 +34,7 @@ depends on the model (see [Supported robots](#supported-robots)).
 - ✅ **Fully local control, no cloud** — the daemon impersonates the robot's own
   control interface and the vendor cloud endpoints, so
   start/stop/return/clean-room/zones/go-to all work offline.
-  → [Local Control](https://github.com/mateus2k2/valenada/wiki/MIOT-and-Local-Control)
+  → [Local Control](https://github.com/mateus2k2/valenada/wiki/Local-Control)
 - ✅ **Home Assistant** — bridges to your MQTT broker; HA sees a vacuum entity
   with live battery/state and controls.
 - ✅ **App-quality map, rendered locally** — the processed map the robot would
