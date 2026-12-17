@@ -19,6 +19,9 @@ pub enum TimerAction {
         segment_ids: Vec<String>,
         iterations: Option<f64>,
         custom_order: Option<bool>,
+        /// Optional per-segment config (fan/water/clean-type/passes), keyed by
+        /// segment id. Passed through to the segmentation capability.
+        segment_configs: Option<Json>,
     },
 }
 
@@ -45,6 +48,7 @@ impl TimerAction {
                     segment_ids,
                     iterations: param("iterations").and_then(Json::as_f64),
                     custom_order: param("custom_order").and_then(Json::as_bool),
+                    segment_configs: param("segment_configs").cloned(),
                 })
             }
         }
@@ -64,6 +68,7 @@ impl TimerAction {
                 segment_ids,
                 iterations,
                 custom_order,
+                segment_configs,
             } => {
                 if segment_ids.is_empty() {
                     return Err("Missing segmentIds".into());
@@ -78,6 +83,7 @@ impl TimerAction {
                 let options = SegmentActionOptions {
                     iterations: Some(iterations.unwrap_or(1.0)),
                     custom_order: custom_order.unwrap_or(false),
+                    segment_configs: segment_configs.clone(),
                 };
                 capability
                     .execute_segment_action(segments, options)

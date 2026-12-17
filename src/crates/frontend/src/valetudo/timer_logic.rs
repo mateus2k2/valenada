@@ -9,6 +9,7 @@ use crate::api::types::{
     Segment, Timer, TimerAction, TimerPreAction, ValetudoTimerActionType,
     ValetudoTimerPreActionType,
 };
+use crate::i18n::tr;
 use valetudo_types::{Json, JsonMap};
 
 /// Weekdays in display order with their `dow` number (0 is Sunday).
@@ -104,7 +105,7 @@ pub fn parse_time_input(value: &str) -> Option<(u8, u8)> {
 pub fn timer_title(timer: &Timer) -> String {
     match timer.label.as_deref() {
         Some(label) if !label.is_empty() => label.to_owned(),
-        _ => "Timer".to_owned(),
+        _ => tr("Timer"),
     }
 }
 
@@ -112,7 +113,7 @@ pub fn timer_title(timer: &Timer) -> String {
 pub fn dialog_timer_text(timer: &Timer) -> String {
     match timer.label.as_deref() {
         Some(label) if !label.is_empty() => format!("\"{label}\""),
-        _ => "this timer".to_owned(),
+        _ => tr("this timer"),
     }
 }
 
@@ -196,6 +197,8 @@ pub fn remove_segment(params: &mut JsonMap<String, Json>, id: &str) {
     let mut ids = segment_ids(params);
     ids.retain(|x| x != id);
     set_segment_ids(params, ids);
+    // A deselected segment keeps no per-segment config.
+    remove_segment_config(params, id);
 }
 
 /// Moves the selected segment at position `from` to position `to`
@@ -217,6 +220,111 @@ pub fn set_iterations(params: &mut JsonMap<String, Json>, iterations: u64) {
 
 pub fn set_custom_order(params: &mut JsonMap<String, Json>, custom_order: bool) {
     params.insert("custom_order".to_owned(), Json::Bool(custom_order));
+}
+
+// --- per-segment cleaning config --------------------------------------------
+//
+// Optional overrides stored under `segment_configs`, keyed by the segment id
+// as a string:
+//
+//     "segment_configs": { "<id>": { "fanSpeed": ..., "waterGrade": ...,
+//                                     "operationMode": ..., "iterations": ... } }
+//
+// Each field is optional; omitting one means "use the robot default for that
+// room". Only segments with at least one non-default value get an entry, and an
+// empty `segment_configs` is dropped entirely.
+
+/// Selectable fan-speed values for a per-segment override.
+pub const SEGMENT_FAN_SPEEDS: [&str; 4] = ["low", "medium", "high", "max"];
+/// Selectable water-grade values for a per-segment override.
+pub const SEGMENT_WATER_GRADES: [&str; 4] = ["off", "low", "medium", "high"];
+/// Selectable operation-mode values for a per-segment override.
+pub const SEGMENT_OPERATION_MODES: [&str; 4] =
+    ["vacuum", "mop", "vacuum_and_mop", "vacuum_then_mop"];
+/// Selectable pass counts (iterations) for a per-segment override.
+pub const SEGMENT_PASSES: [u64; 2] = [1, 2];
+
+/// The current value of one per-segment config field (e.g. `"fanSpeed"`) as a
+/// string, for binding a dropdown. `None` means the field is unset (default).
+/// A numeric field such as `"iterations"` comes back as its digits ("1").
+pub fn segment_config_field(
+    params: &JsonMap<String, Json>,
+    id: &str,
+    field: &str,
+) -> Option<String> {
+    match params
+        .get("segment_configs")?
+        .as_object()?
+        .get(id)?
+        .as_object()?
+        .get(field)?
+    {
+        Json::String(s) => Some(s.clone()),
+        Json::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// Sets or clears one per-segment config field. `value` of `None` clears it;
+/// clearing a segment's last field drops its entry, and dropping the last
+/// entry drops `segment_configs` so no empty objects are stored.
+pub fn set_segment_config_field(
+    params: &mut JsonMap<String, Json>,
+    id: &str,
+    field: &str,
+    value: Option<Json>,
+) {
+    match value {
+        Some(value) => {
+            let configs = params
+                .entry("segment_configs")
+                .or_insert_with(|| Json::Object(JsonMap::new()));
+            if !configs.is_object() {
+                *configs = Json::Object(JsonMap::new());
+            }
+            let configs = configs.as_object_mut().expect("just ensured object");
+            let entry = configs
+                .entry(id.to_owned())
+                .or_insert_with(|| Json::Object(JsonMap::new()));
+            if !entry.is_object() {
+                *entry = Json::Object(JsonMap::new());
+            }
+            entry
+                .as_object_mut()
+                .expect("just ensured object")
+                .insert(field.to_owned(), value);
+        }
+        None => {
+            let Some(configs) = params
+                .get_mut("segment_configs")
+                .and_then(Json::as_object_mut)
+            else {
+                return;
+            };
+            if let Some(entry) = configs.get_mut(id).and_then(Json::as_object_mut) {
+                entry.remove(field);
+                if entry.is_empty() {
+                    configs.remove(id);
+                }
+            }
+            if configs.is_empty() {
+                params.remove("segment_configs");
+            }
+        }
+    }
+}
+
+/// Drops a segment's whole per-segment config (used when it is deselected).
+pub fn remove_segment_config(params: &mut JsonMap<String, Json>, id: &str) {
+    if let Some(configs) = params
+        .get_mut("segment_configs")
+        .and_then(Json::as_object_mut)
+    {
+        configs.remove(id);
+        if configs.is_empty() {
+            params.remove("segment_configs");
+        }
+    }
 }
 
 /// Whether the action can be saved. A segment cleanup needs at least one
@@ -251,7 +359,7 @@ pub fn segment_label(segments: &[Segment], id: &str) -> String {
         .find(|s| s.id == id)
         .and_then(|s| s.name.clone())
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| format!("Unnamed segment: {id}"))
+        .unwrap_or_else(|| format!("{}: {id}", tr("Unnamed segment")))
 }
 
 /// "1 Iteration", "2 Iterations".
@@ -259,9 +367,9 @@ pub fn iteration_label(count: u64) -> String {
     format!(
         "{count} {}",
         if count == 1 {
-            "Iteration"
+            tr("Iteration")
         } else {
-            "Iterations"
+            tr("Iterations")
         }
     )
 }
@@ -486,6 +594,39 @@ mod tests {
             serde_json::to_value(&t).unwrap()["pre_actions"],
             serde_json::json!([])
         );
+    }
+
+    #[test]
+    fn per_segment_config_round_trips() {
+        let mut params = JsonMap::new();
+        add_segment(&mut params, "7");
+        assert_eq!(segment_config_field(&params, "7", "fanSpeed"), None);
+
+        set_segment_config_field(&mut params, "7", "fanSpeed", Some(Json::from("max")));
+        set_segment_config_field(&mut params, "7", "iterations", Some(Json::from(2u64)));
+        assert_eq!(
+            segment_config_field(&params, "7", "fanSpeed").as_deref(),
+            Some("max")
+        );
+        assert_eq!(
+            segment_config_field(&params, "7", "iterations").as_deref(),
+            Some("2")
+        );
+        assert_eq!(
+            serde_json::to_value(params.get("segment_configs")).unwrap(),
+            serde_json::json!({ "7": { "fanSpeed": "max", "iterations": 2 } })
+        );
+
+        // Clearing one field keeps the entry; clearing the last drops the key.
+        set_segment_config_field(&mut params, "7", "fanSpeed", None);
+        assert!(params.contains_key("segment_configs"));
+        set_segment_config_field(&mut params, "7", "iterations", None);
+        assert!(!params.contains_key("segment_configs"));
+
+        // Deselecting a segment removes its config too.
+        set_segment_config_field(&mut params, "7", "waterGrade", Some(Json::from("low")));
+        remove_segment(&mut params, "7");
+        assert!(!params.contains_key("segment_configs"));
     }
 
     #[test]

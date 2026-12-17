@@ -1918,12 +1918,44 @@ code {
     opacity: 0.55;
 }
 
+/* A selected segment row stacks its main line (handle + label + remove) over
+   the per-segment cleaning config (fan / water / clean type / passes). */
 .timer-segment-draggable {
     cursor: grab;
+    flex-direction: column;
+    align-items: stretch;
 }
 
 .timer-segment-draggable:active {
     cursor: grabbing;
+}
+
+.timer-segment-main {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.timer-segment-main .timer-segment-label {
+    flex: 1;
+}
+
+/* The four per-segment config dropdowns, wrapping compactly under the label. */
+.timer-segment-config {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.5rem;
+    margin: 0.35rem 0 0.15rem 1.5rem;
+}
+
+.timer-segment-config-field {
+    flex: 1 1 7rem;
+    min-width: 6.5rem;
+    margin: 0;
+}
+
+.timer-segment-config-field .field-label {
+    font-size: 0.75rem;
 }
 
 /* --- Updater ------------------------------------------------------------- */

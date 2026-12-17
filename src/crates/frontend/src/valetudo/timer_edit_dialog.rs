@@ -10,9 +10,10 @@
 use super::timer_logic::{
     action_label, add_segment, convert_timer, custom_order, is_valid_action, iteration_label,
     iterations, label_from_input, move_segment, parse_time_input, pre_action_label,
-    pre_action_value, remove_segment, segment_ids, segment_label, set_custom_order,
-    set_iterations, set_pre_action,
-    time_label, toggle_weekday, MAX_LABEL_LENGTH, WEEKDAYS,
+    pre_action_value, remove_segment, segment_config_field, segment_ids, segment_label,
+    set_custom_order, set_iterations, set_pre_action, set_segment_config_field, time_label,
+    toggle_weekday, MAX_LABEL_LENGTH, SEGMENT_FAN_SPEEDS, SEGMENT_OPERATION_MODES, SEGMENT_PASSES,
+    SEGMENT_WATER_GRADES, WEEKDAYS,
 };
 use super::timers::timezone_offset;
 use crate::api::client;
@@ -22,9 +23,10 @@ use crate::api::types::{
 };
 use crate::components::{IconView, Spinner};
 use crate::home::logic::{preset_friendly_name, selectable_presets};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
-use valetudo_types::JsonMap;
+use valetudo_types::{Json, JsonMap};
 
 /// The browser's time zone name, e.g. "Europe/Berlin".
 fn browser_time_zone() -> String {
@@ -47,7 +49,7 @@ fn pre_action_capability(pre_action: ValetudoTimerPreActionType) -> Capability {
 /// A divider with a section name on it.
 #[component]
 fn Section(title: &'static str) -> impl IntoView {
-    view! { <div class="timer-section">{title}</div> }
+    view! { <div class="timer-section">{tr(title)}</div> }
 }
 
 /// "Set Fan to [preset]": a checkbox and the preset to select before the
@@ -86,7 +88,7 @@ fn PreActionControl(
             }
             if presets.is_error() {
                 return view! {
-                    <p class="error-text">"Error loading " {capability.as_str()}</p>
+                    <p class="error-text">{tr("Error loading")} " " {capability.as_str()}</p>
                 }
                     .into_any();
             }
@@ -101,10 +103,10 @@ fn PreActionControl(
                                 apply();
                             }
                         />
-                        <span>{pre_action_label(pre_action)}</span>
+                        <span>{tr(pre_action_label(pre_action))}</span>
                     </label>
                     <label class="field">
-                        <span class="field-label">"Preset"</span>
+                        <span class="field-label">{tr("Preset")}</span>
                         <select
                             class="select"
                             on:change=move |ev| {
@@ -121,7 +123,7 @@ fn PreActionControl(
                                     let is_selected = selected.with_untracked(|s| *s == preset);
                                     view! {
                                         <option value=preset.clone() selected=is_selected>
-                                            {preset_friendly_name(&preset).to_owned()}
+                                            {tr(preset_friendly_name(&preset))}
                                         </option>
                                     }
                                 })
@@ -132,6 +134,91 @@ fn PreActionControl(
             }
                 .into_any()
         }}
+    }
+}
+
+/// One compact per-segment override dropdown. `field` is the key under a
+/// segment's `segment_configs` entry; `options` are (value, label) pairs. The
+/// empty value is a "Default" option that clears the field. With `numeric`,
+/// the chosen value is stored as a JSON number (used for the pass count).
+fn segment_config_select(
+    edit: RwSignal<Timer>,
+    id: String,
+    field: &'static str,
+    label: &'static str,
+    current: String,
+    options: Vec<(String, String)>,
+    numeric: bool,
+) -> impl IntoView {
+    view! {
+        <label class="field timer-segment-config-field">
+            <span class="field-label">{tr(label)}</span>
+            <select
+                class="select"
+                on:change=move |ev| {
+                    let value = event_target_value(&ev);
+                    let json = if value.is_empty() {
+                        None
+                    } else if numeric {
+                        value.parse::<u64>().ok().map(Json::from)
+                    } else {
+                        Some(Json::String(value.clone()))
+                    };
+                    let id = id.clone();
+                    edit.update(|timer| {
+                        set_segment_config_field(&mut timer.action.params, &id, field, json);
+                    });
+                }
+            >
+                <option value="" selected=current.is_empty()>
+                    {tr("Default")}
+                </option>
+                {options
+                    .into_iter()
+                    .map(|(value, text)| {
+                        let is_selected = value == current;
+                        view! {
+                            <option value=value.clone() selected=is_selected>
+                                {text}
+                            </option>
+                        }
+                    })
+                    .collect_view()}
+            </select>
+        </label>
+    }
+}
+
+/// The four per-segment override dropdowns (fan, water, clean type, passes) for
+/// one selected segment row. Values come from the current `params` snapshot, so
+/// a parameter change re-renders the row with the new selection.
+fn segment_config_controls(
+    edit: RwSignal<Timer>,
+    params: &JsonMap<String, Json>,
+    id: &str,
+) -> impl IntoView {
+    let friendly = |values: &[&str]| {
+        values
+            .iter()
+            .map(|v| ((*v).to_owned(), tr(preset_friendly_name(v))))
+            .collect::<Vec<_>>()
+    };
+    let fan = friendly(&SEGMENT_FAN_SPEEDS);
+    let water = friendly(&SEGMENT_WATER_GRADES);
+    let mode = friendly(&SEGMENT_OPERATION_MODES);
+    let passes = SEGMENT_PASSES
+        .iter()
+        .map(|n| (n.to_string(), iteration_label(*n)))
+        .collect::<Vec<_>>();
+    let value = |field| segment_config_field(params, id, field).unwrap_or_default();
+
+    view! {
+        <div class="timer-segment-config">
+            {segment_config_select(edit, id.to_owned(), "fanSpeed", "Fan speed", value("fanSpeed"), fan, false)}
+            {segment_config_select(edit, id.to_owned(), "waterGrade", "Water", value("waterGrade"), water, false)}
+            {segment_config_select(edit, id.to_owned(), "operationMode", "Clean type", value("operationMode"), mode, false)}
+            {segment_config_select(edit, id.to_owned(), "iterations", "Passes", value("iterations"), passes, true)}
+        </div>
     }
 }
 
@@ -154,7 +241,9 @@ fn SegmentCleanupControls(edit: RwSignal<Timer>) -> impl IntoView {
             }
             let (Some(properties), Some(segments)) = (properties.data(), segments.data()) else {
                 return view! {
-                    <p class="error-text">"Error loading " {Capability::MapSegmentation.as_str()}</p>
+                    <p class="error-text">
+                        {tr("Error loading")} " " {Capability::MapSegmentation.as_str()}
+                    </p>
                 }
                     .into_any();
             };
@@ -174,7 +263,7 @@ fn SegmentCleanupControls(edit: RwSignal<Timer>) -> impl IntoView {
 
             view! {
                 <label class="field timer-iterations">
-                    <span class="field-label">"Iterations"</span>
+                    <span class="field-label">{tr("Iterations")}</span>
                     <select
                         class="select"
                         on:change=move |ev| {
@@ -207,12 +296,12 @@ fn SegmentCleanupControls(edit: RwSignal<Timer>) -> impl IntoView {
                                         update(&|params| set_custom_order(params, checked));
                                     }
                                 />
-                                <span>"Use custom order"</span>
+                                <span>{tr("Use custom order")}</span>
                             </label>
                         }
                     })}
                 <div class="timer-segments">
-                    <span class="timer-segments-header">"Available segments"</span>
+                    <span class="timer-segments-header">{tr("Available segments")}</span>
                     {available
                         .into_iter()
                         .map(|(id, label)| {
@@ -222,7 +311,7 @@ fn SegmentCleanupControls(edit: RwSignal<Timer>) -> impl IntoView {
                                     <button
                                         class="icon-button"
                                         aria-label="add"
-                                        title="Add"
+                                        title=tr("Add")
                                         on:click=move |_| update(&|params| add_segment(params, &id))
                                     >
                                         <IconView icon=Icon::Plus/>
@@ -233,11 +322,13 @@ fn SegmentCleanupControls(edit: RwSignal<Timer>) -> impl IntoView {
                         .collect_view()}
                 </div>
                 <div class="timer-segments">
-                    <span class="timer-segments-header">"Selected segments"</span>
+                    <span class="timer-segments-header">{tr("Selected segments")}</span>
                     {selected
                         .into_iter()
                         .enumerate()
                         .map(|(index, (id, label))| {
+                            // Built before the remove button moves `id`.
+                            let config = segment_config_controls(edit, &params, &id);
                             view! {
                                 <div
                                     class="timer-segment timer-segment-draggable"
@@ -253,18 +344,21 @@ fn SegmentCleanupControls(edit: RwSignal<Timer>) -> impl IntoView {
                                         dragging.set(None);
                                     }
                                 >
-                                    <span class="timer-segment-handle" title="Drag to reorder">
-                                        <IconView icon=Icon::Menu/>
-                                    </span>
-                                    <span class="timer-segment-label">{label}</span>
-                                    <button
-                                        class="icon-button"
-                                        aria-label="remove"
-                                        title="Remove"
-                                        on:click=move |_| update(&|params| remove_segment(params, &id))
-                                    >
-                                        <IconView icon=Icon::Minus/>
-                                    </button>
+                                    <div class="timer-segment-main">
+                                        <span class="timer-segment-handle" title=tr("Drag to reorder")>
+                                            <IconView icon=Icon::Menu/>
+                                        </span>
+                                        <span class="timer-segment-label">{label}</span>
+                                        <button
+                                            class="icon-button"
+                                            aria-label="remove"
+                                            title=tr("Remove")
+                                            on:click=move |_| update(&|params| remove_segment(params, &id))
+                                        >
+                                            <IconView icon=Icon::Minus/>
+                                        </button>
+                                    </div>
+                                    {config}
                                 </div>
                             }
                         })
@@ -300,7 +394,9 @@ pub fn TimerEditDialog(
     view! {
         <div class="dialog-backdrop timer-dialog-backdrop">
             <div class="dialog timer-dialog" role="dialog" aria-modal="true">
-                <h2 class="dialog-title">{if is_new { "Add timer" } else { "Edit timer" }}</h2>
+                <h2 class="dialog-title">
+                    {if is_new { tr("Add timer") } else { tr("Edit timer") }}
+                </h2>
                 <div class="dialog-content timer-dialog-content">
                     <Section title="General"/>
                     <label class="checkbox">
@@ -312,10 +408,10 @@ pub fn TimerEditDialog(
                                 edit.update(|timer| timer.enabled = checked);
                             }
                         />
-                        <span>"Enabled"</span>
+                        <span>{tr("Enabled")}</span>
                     </label>
                     <label class="field timer-label">
-                        <span class="field-label">"Custom Label"</span>
+                        <span class="field-label">{tr("Custom Label")}</span>
                         <span class="field-control">
                             <input
                                 class="input"
@@ -345,7 +441,7 @@ pub fn TimerEditDialog(
                                         type="button"
                                         class="btn small"
                                         class:selected=is_selected
-                                        aria-label=*label
+                                        aria-label=tr(label)
                                         aria-pressed=move || is_selected().to_string()
                                         on:click=move |_| {
                                             edit.update(|timer| {
@@ -353,14 +449,14 @@ pub fn TimerEditDialog(
                                             });
                                         }
                                     >
-                                        {*label}
+                                        {tr(label)}
                                     </button>
                                 }
                             })
                             .collect_view()}
                     </div>
                     <label class="field timer-time-input">
-                        <span class="field-label">"Select time (" {time_zone} ")"</span>
+                        <span class="field-label">{tr("Select time (")} {time_zone} ")"</span>
                         <span class="field-control">
                             <input
                                 class="input"
@@ -398,7 +494,7 @@ pub fn TimerEditDialog(
 
                     <Section title="Action"/>
                     <label class="field timer-action-select">
-                        <span class="field-label">"Action"</span>
+                        <span class="field-label">{tr("Action")}</span>
                         <select
                             class="select"
                             on:change=move |ev| {
@@ -421,7 +517,7 @@ pub fn TimerEditDialog(
                                             value=action.as_str()
                                             selected=move || action_type.get() == action
                                         >
-                                            {action_label(action)}
+                                            {tr(action_label(action))}
                                         </option>
                                     }
                                 })
@@ -440,14 +536,14 @@ pub fn TimerEditDialog(
                 </div>
                 <div class="dialog-actions">
                     <button class="btn text" on:click=move |_| on_cancel.run(())>
-                        "Cancel"
+                        {tr("Cancel")}
                     </button>
                     <button
                         class="btn text"
                         disabled=move || !valid.get()
                         on:click=move |_| on_save.run(edit.get_untracked())
                     >
-                        "Save"
+                        {tr("Save")}
                     </button>
                 </div>
             </div>

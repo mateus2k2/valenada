@@ -12,12 +12,19 @@ use valetudo_types::map::{ValetudoMap, ValetudoMapSegment};
 const ROUTER: &str = "MapSegmentationCapabilityRouter";
 
 /// How to clean the chosen segments.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SegmentActionOptions {
     /// How often to clean each segment; `None` leaves it to the robot.
     pub iterations: Option<f64>,
     /// Clean the segments in the order given.
     pub custom_order: bool,
+    /// Optional per-segment cleaning config (fan speed, water, clean type,
+    /// passes), keyed by segment id. A robot that supports it (the S20+ via
+    /// its room-clean configs) applies these per room before cleaning; others
+    /// ignore it. Raw JSON so the core stays robot-agnostic:
+    /// `{ "<id>": { "fanSpeed": "max", "waterGrade": "high",
+    ///             "operationMode": "vacuum_and_mop", "iterations": 2 } }`.
+    pub segment_configs: Option<Json>,
 }
 
 #[async_trait::async_trait]
@@ -71,6 +78,9 @@ pub fn register(cap: Arc<dyn MapSegmentationCapability>) -> RegisteredCapability
                 let options = SegmentActionOptions {
                     iterations: number(body.get("iterations")),
                     custom_order: body.get("customOrder") == Some(&Json::Bool(true)),
+                    // The manual segment-clean UI has no per-segment config; only
+                    // Valenada timers set these.
+                    segment_configs: None,
                 };
                 super::answer(
                     ROUTER,

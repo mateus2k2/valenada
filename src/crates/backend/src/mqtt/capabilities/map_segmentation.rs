@@ -40,6 +40,9 @@ fn parse(payload: &str) -> Result<(Vec<String>, SegmentActionOptions), String> {
             .filter(|i| i.is_number())
             .and_then(Json::as_f64),
         custom_order: request.get("customOrder") == Some(&Json::Bool(true)),
+        // Per-segment config is a Valenada-timer-only feature; MQTT segment
+        // cleaning uses the robot's current room configs.
+        segment_configs: None,
     };
     Ok((ids, options))
 }
