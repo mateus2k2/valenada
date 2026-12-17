@@ -5,6 +5,7 @@ use super::{IconView, Spinner};
 use crate::api::client;
 use crate::api::store::use_store;
 use crate::api::types::ValetudoEvent;
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::util::browser::{format_local, format_relative, parse_timestamp};
 use crate::util::event_text::present;
@@ -54,7 +55,7 @@ fn EventRow(event: ValetudoEvent) -> impl IntoView {
                                         );
                                 }
                             >
-                                {label}
+                                {tr(label)}
                             </button>
                         }
                     })
@@ -89,8 +90,8 @@ pub fn ValetudoEvents() -> impl IntoView {
     view! {
         <button
             class="icon-button"
-            aria-label="Events"
-            title="Events and Notifications"
+            aria-label=tr("Events")
+            title=tr("Events and Notifications")
             on:click=move |_| open.update(|o| *o = !*o)
         >
             <IconView icon=Icon::Bell/>
@@ -98,13 +99,13 @@ pub fn ValetudoEvents() -> impl IntoView {
         </button>
         <Show when=move || open.get()>
             <div class="popover-backdrop" on:click=move |_| open.set(false)></div>
-            <section class="popover card" aria-label="Events">
+            <section class="popover card" aria-label=tr("Events")>
                 <header class="card-header">
-                    <h2>"Events"</h2>
+                    <h2>{tr("Events")}</h2>
                     <span class="grow"></span>
                     <button
                         class="icon-button"
-                        title="Refresh"
+                        title=tr("Refresh")
                         disabled=move || store.events.is_fetching()
                         on:click=move |_| store.events.refetch()
                     >
@@ -122,9 +123,10 @@ pub fn ValetudoEvents() -> impl IntoView {
                     {move || {
                         let events = store.events.data().unwrap_or_default();
                         if store.events.is_error() {
-                            view! { <p class="error-text">"Error loading events"</p> }.into_any()
+                            view! { <p class="error-text">{tr("Error loading events")}</p> }
+                                .into_any()
                         } else if events.is_empty() {
-                            view! { <p class="secondary-text">"No events"</p> }.into_any()
+                            view! { <p class="secondary-text">{tr("No events")}</p> }.into_any()
                         } else {
                             events
                                 .into_iter()
@@ -137,7 +139,7 @@ pub fn ValetudoEvents() -> impl IntoView {
                 <hr/>
                 <div class="dialog-actions">
                     <button class="btn text" on:click=move |_| open.set(false)>
-                        "Close"
+                        {tr("Close")}
                     </button>
                 </div>
             </section>

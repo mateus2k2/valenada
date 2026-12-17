@@ -2,6 +2,7 @@
 //! Valetudo collects nothing; the page explains why.
 
 use crate::components::{DetailPageHeaderRow, PaperContainer};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 
@@ -12,11 +13,11 @@ fn Venn1() -> impl IntoView {
         <svg viewBox="0 0 400 220" class="analytics-figure" style="max-width: 400px; height: 220px">
             <circle cx="150" cy="100" r="80" class="analytics-blue" opacity="0.5"></circle>
             <text x="130" y="105" text-anchor="middle" font-size="16" font-weight="500">
-                "Developers"
+                {tr("Developers")}
             </text>
             <circle cx="260" cy="100" r="80" class="analytics-yellow" opacity="0.5"></circle>
             <text x="280" y="105" text-anchor="middle" font-size="16" font-weight="500">
-                "Users"
+                {tr("Users")}
             </text>
             <g
                 class="analytics-arrows"
@@ -32,7 +33,7 @@ fn Venn1() -> impl IntoView {
                 <path d="M 310 185 L 320 195 L 310 205"></path>
             </g>
             <text x="205" y="200" text-anchor="middle" font-size="14" class="analytics-subtext">
-                "Trend"
+                {tr("Trend")}
             </text>
         </svg>
     }
@@ -66,7 +67,7 @@ fn Venn2() -> impl IntoView {
                 opacity="0.8"
             ></circle>
             <text x="100" y="105" text-anchor="middle" font-size="16" font-weight="500">
-                "Cool people"
+                {tr("Cool people")}
             </text>
         </svg>
     }
@@ -83,7 +84,7 @@ fn LineUp() -> impl IntoView {
                 stroke-width="3"
             ></polyline>
             <text x="150" y="110" text-anchor="middle" font-size="12" class="analytics-subtext">
-                "line that goes up"
+                {tr("line that goes up")}
             </text>
         </svg>
     }
@@ -94,42 +95,42 @@ fn LineUp() -> impl IntoView {
 pub fn AnalyticsPage() -> impl IntoView {
     view! {
         <PaperContainer>
-            <DetailPageHeaderRow title="Analytics" icon=Icon::Statistics/>
+            <DetailPageHeaderRow title=tr("Analytics") icon=Icon::Statistics/>
             <div class="analytics">
                 <p>
-                    "Software analytics allow teams to build better software and focus their resources on what matters, "
-                    "when the Venn diagram of the team and the target demographic looks somewhat like this:"
+                    {tr("Software analytics allow teams to build better software and focus their resources on what matters, ")}
+                    {tr("when the Venn diagram of the team and the target demographic looks somewhat like this:")}
                 </p>
                 <div class="analytics-figure-row">
                     <Venn1/>
                 </div>
                 <p>
-                    "As a developer, analytics help you to fill in the gap between your own perception and your user's perception "
-                    "- a gap that widens the further those two circles have drifted apart."
+                    {tr("As a developer, analytics help you to fill in the gap between your own perception and your user's perception ")}
+                    {tr("- a gap that widens the further those two circles have drifted apart.")}
                 </p>
                 <p class="analytics-section">
-                    "Here's the desired state of that visualization for Valenada:"
+                    {tr("Here's the desired state of that visualization for Valenada:")}
                 </p>
                 <div class="analytics-figure-row">
                     <Venn2/>
                 </div>
                 <p>
-                    "As you can see, the gap there is zero." <br/>
-                    "The industry calls this (among other things) \"eating your own dog food\" - or \"dogfooding\" for short."
+                    {tr("As you can see, the gap there is zero.")} <br/>
+                    {tr("The industry calls this (among other things) \"eating your own dog food\" - or \"dogfooding\" for short.")}
                     <br/>
-                    "The hackers call this (among other things) \"scratching your own itch\" - or \"spa\u{df} am ger\u{e4}t\" for short."
+                    {tr("The hackers call this (among other things) \"scratching your own itch\" - or \"spa\u{df} am ger\u{e4}t\" for short.")}
                     <br/> <br/>
-                    "The beauty of that approach is that the \"analytics\" are collected by developers simply feeling the pain themselves, "
-                    "which neatly bypasses the need to maintain cloud infrastructure to ingest usage metrics."
+                    {tr("The beauty of that approach is that the \"analytics\" are collected by developers simply feeling the pain themselves, ")}
+                    {tr("which neatly bypasses the need to maintain cloud infrastructure to ingest usage metrics.")}
                     <br/> <br/>
-                    "Another interesting intuitive takeaway of this visualization is that pulling these circles apart "
-                    "(e.g. by \"making things more approachable\", or just plain \"growth\") inevitably invites in the need to introduce measures that fill that widening gap."
+                    {tr("Another interesting intuitive takeaway of this visualization is that pulling these circles apart ")}
+                    {tr("(e.g. by \"making things more approachable\", or just plain \"growth\") inevitably invites in the need to introduce measures that fill that widening gap.")}
                 </p>
                 <p class="analytics-section">
-                    "Back in the real world, however, analytics are rarely just implemented purely to fill that knowledge and perception gap. "
-                    "Instead, they also often exist to cater to less factual and more emotionally resonant (or financially motivated) desires."
+                    {tr("Back in the real world, however, analytics are rarely just implemented purely to fill that knowledge and perception gap. ")}
+                    {tr("Instead, they also often exist to cater to less factual and more emotionally resonant (or financially motivated) desires.")}
                 </p>
-                <p>"So for that, here's the final visualization to complete the trifecta:"</p>
+                <p>{tr("So for that, here's the final visualization to complete the trifecta:")}</p>
                 <div class="analytics-figure-row">
                     <LineUp/>
                 </div>

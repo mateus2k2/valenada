@@ -8,6 +8,7 @@ use crate::api::types::{Capability, DoNotDisturbConfiguration, VoicePackManageme
 use crate::components::{
     CapabilityContainer, CapabilityItem, Checkbox, IconView, PaperContainer, Spinner, TextField,
 };
+use crate::i18n::{tr, tr_or};
 use crate::icons::Icon;
 use crate::options::settings_logic::{format_time, local_to_utc, parse_time, utc_to_local};
 use leptos::prelude::*;
@@ -28,6 +29,24 @@ Another thing that can be affected by the DND setting is the auto empty dock as 
 
 **Please note that DND times are evaluated and stored as UTC. They are only displayed in your current browser timezone
 for your convenience.**
+"#;
+
+const DO_NOT_DISTURB_HELP_PT: &str = r#"
+## Não perturbe
+
+Alguns firmwares permitem que você defina um período de "não perturbe" no qual certos recursos do robô são desativados.
+O que exatamente muda pode variar conforme o fabricante, o modelo e a versão de firmware do robô.
+
+Por exemplo, o robô pode não continuar uma tarefa parcialmente concluída que foi interrompida porque o
+robô precisou carregar.
+Como recarregar até 100% da bateria pode levar algumas horas, pode acontecer de o robô tentar continuar a limpeza
+às 3h da manhã, o que muitas vezes é considerado indesejável.
+
+Outra coisa que pode ser afetada pela configuração de não perturbe é a base de autoesvaziamento, pois elas geralmente são bem barulhentas.
+
+
+**Observe que os horários de não perturbe são avaliados e armazenados em UTC. Eles são exibidos apenas no fuso horário atual do seu navegador
+para a sua conveniência.**
 "#;
 
 const VOICEPACK_HELP: &str = r#"
@@ -52,6 +71,28 @@ Furthermore, you'll also need to specify a language code. That value largely doe
 Usually it's possible to revert to the initially installed voice pack by specifying one of those inbuilt voicepack codes during the install.
 "#;
 
+const VOICEPACK_HELP_PT: &str = r#"
+## Pacotes de voz
+
+Pacotes de voz personalizados são um pouco mais complicados, pois o formato exato difere dependendo do robô que você escolher.
+
+Como pessoalmente eu não ligo muito para eles, este recurso é um pouco tosco nas bordas.
+Para mim, essas coisas são, antes de tudo, ferramentas que devem simplesmente funcionar e fazê-lo de forma confiável.
+Portanto, não me incomodo que ele apenas fale inglês, já que isso é perfeitamente aceitável para uma ferramenta.
+
+Se mesmo assim você quiser instalar um personalizado, vai precisar de um pacote de voz no formato correto exigido pelo seu
+robô, hospedado em algum servidor http. Note que o CDN oficial muitas vezes é bloqueado no firmware do robô, o que significa que apenas
+usar a URL oficial provavelmente não funcionará.
+
+Dependendo do modelo de robô, você também precisará de um hash desse arquivo de pacote de voz.
+O tipo de hash difere dependendo do firmware.
+
+Além disso, você também precisará especificar um código de idioma. Esse valor em geral não importa muito, a menos que você use um código reservado.
+"EN", "CN" etc. são frequentemente códigos reservados para os pacotes de voz embutidos do firmware.
+
+Normalmente é possível reverter para o pacote de voz instalado inicialmente especificando um desses códigos de pacote de voz embutidos durante a instalação.
+"#;
+
 /// A button in the "success" colour that shows a spinner while busy.
 #[component]
 fn ActionButton(
@@ -68,7 +109,7 @@ fn ActionButton(
             on:click=move |_| on_click.run(())
         >
             {move || busy.get().then(|| view! { <Spinner/> })}
-            {label}
+            {tr(label)}
         </button>
     }
 }
@@ -113,10 +154,10 @@ fn Speaker(show_test: bool) -> impl IntoView {
     let loading =
         Signal::derive(move || changing.get() || volume.is_fetching() || volume.is_pending());
     view! {
-        <CapabilityItem title="Speaker" loading=loading>
+        <CapabilityItem title=tr("Speaker") loading=loading>
             <Show
                 when=move || !volume.is_error()
-                fallback=|| view! { <p class="error-text">"Error loading speaker state."</p> }
+                fallback=|| view! { <p class="error-text">{tr("Error loading speaker state.")}</p> }
             >
                 <div class="volume-row">
                     <IconView icon=Icon::Volume/>
@@ -125,7 +166,7 @@ fn Speaker(show_test: bool) -> impl IntoView {
                         class="slider"
                         min="0"
                         max="100"
-                        aria-label="Volume"
+                        aria-label=tr("Volume")
                         title=move || format!("{}", slider_value())
                         disabled=move || volume.is_fetching()
                         prop:value=move || slider_value().to_string()
@@ -211,23 +252,23 @@ fn VoicePackManagement() -> impl IntoView {
     let loading =
         Signal::derive(move || state.is_fetching() || sending.get() || state.with(|s| s.is_none()));
     view! {
-        <CapabilityItem title="Voice packs" loading=loading help_text=VOICEPACK_HELP>
+        <CapabilityItem title=tr("Voice packs") loading=loading help_text=tr_or(VOICEPACK_HELP, VOICEPACK_HELP_PT)>
             <Show
                 when=move || !state.is_error()
                 fallback=|| {
-                    view! { <p class="error-text">"Error loading voice pack management state."</p> }
+                    view! { <p class="error-text">{tr("Error loading voice pack management state.")}</p> }
                 }
             >
                 <p class="voice-pack-language">
-                    "Current language: "
+                    {tr("Current language: ")}
                     {move || state.with(|s| s.map(|s| s.current_language.clone()).unwrap_or_default())}
                 </p>
                 <Show when=move || status_type() == "error">
-                    <p class="error-text">"Error installing voice pack. Check the log for details."</p>
+                    <p class="error-text">{tr("Error installing voice pack. Check the log for details.")}</p>
                 </Show>
                 <Show when=working>
                     <p class="subtitle">
-                        {move || if downloading() { "Downloading..." } else { "Installing..." }}
+                        {move || if downloading() { tr("Downloading...") } else { tr("Installing...") }}
                     </p>
                     <div class="progress voice-pack-progress" class:indeterminate=move || progress().is_none()>
                         <div
@@ -239,14 +280,14 @@ fn VoicePackManagement() -> impl IntoView {
                         ></div>
                     </div>
                 </Show>
-                <TextField label="URL" value=url placeholder="https://" disabled=command_disabled/>
+                <TextField label=tr("URL") value=url placeholder="https://" disabled=command_disabled/>
                 <TextField
-                    label="Language code"
+                    label=tr("Language code")
                     value=language
                     placeholder="VA"
                     disabled=command_disabled
                 />
-                <TextField label="Hash" value=hash disabled=command_disabled/>
+                <TextField label=tr("Hash") value=hash disabled=command_disabled/>
                 <ActionButton
                     label="Set voice pack"
                     plain=true
@@ -336,7 +377,7 @@ fn DoNotDisturb() -> impl IntoView {
     let time_field = move |label: &'static str, start: bool| {
         view! {
             <label class="field">
-                <span class="field-label">{label}</span>
+                <span class="field-label">{tr(label)}</span>
                 <span class="field-control">
                     <input
                         class="input"
@@ -350,13 +391,13 @@ fn DoNotDisturb() -> impl IntoView {
         }
     };
     view! {
-        <CapabilityItem title="Do not disturb" loading=loading help_text=DO_NOT_DISTURB_HELP>
+        <CapabilityItem title=tr("Do not disturb") loading=loading help_text=tr_or(DO_NOT_DISTURB_HELP, DO_NOT_DISTURB_HELP_PT)>
             <Show
                 when=move || !stored.is_error()
-                fallback=|| view! { <p class="error-text">"Error loading DND configuration."</p> }
+                fallback=|| view! { <p class="error-text">{tr("Error loading DND configuration.")}</p> }
             >
                 <Checkbox
-                    label="Enabled"
+                    label=tr("Enabled")
                     checked=enabled
                     on_change=move |value| {
                         edit.update(|c| {

@@ -26,6 +26,7 @@ use crate::api::types::{
 };
 use crate::components::{Dialog, HelpDialog, IconView, Spinner, TextField};
 use crate::home::logic::robot_status;
+use crate::i18n::tr;
 use crate::icons::Icon;
 use super::colors::segment_id;
 use leptos::prelude::*;
@@ -115,7 +116,7 @@ fn EditMap(mode: EditMode) -> impl IntoView {
         <div class="map-container">
             <MapCanvasView map=map config=config ui=ui handle=handle/>
             <div class="map-tools">
-                <button class="fab" title="Help" on:click=move |_| help_open.set(true)>
+                <button class="fab" title=tr("Help") on:click=move |_| help_open.set(true)>
                     <IconView icon=Icon::Help/>
                 </button>
             </div>
@@ -140,7 +141,7 @@ fn EditMap(mode: EditMode) -> impl IntoView {
                     }
                 }}
             </div>
-            <HelpDialog open=help_open help_text=help_text/>
+            <HelpDialog open=help_open help_text=tr(help_text)/>
         </div>
     }
 }
@@ -393,7 +394,7 @@ fn SegmentActions(
         />
         <ActionButton
             icon=Icon::Edit
-            label="Rename".to_owned()
+            label=tr("Rename")
             shown=Signal::derive(move || buttons.get().rename.is_some())
             disabled=Signal::derive(move || renaming.get() || buttons.get().rename != Some(true))
             busy=renaming
@@ -401,7 +402,7 @@ fn SegmentActions(
         />
         <ActionButton
             icon=Icon::Mode
-            label="Material".to_owned()
+            label=tr("Material")
             shown=Signal::derive(move || buttons.get().material.is_some())
             disabled=Signal::derive(move || {
                 setting_material.get() || buttons.get().material != Some(true)
@@ -411,7 +412,7 @@ fn SegmentActions(
         />
         <ActionButton
             icon=Icon::Plus
-            label="Cutting Line".to_owned()
+            label=tr("Cutting Line")
             shown=Signal::derive(move || buttons.get().cutting_line.is_some())
             disabled=Signal::derive(move || {
                 joining.get() || buttons.get().cutting_line != Some(true)
@@ -420,15 +421,15 @@ fn SegmentActions(
         />
         <ActionButton
             icon=Icon::Close
-            label="Clear".to_owned()
+            label=tr("Clear")
             shown=Signal::derive(move || buttons.get().clear)
             on_click=move |()| clear()
         />
-        {move || buttons.get().hint.map(|hint| view! { <span class="map-hint">{hint}</span> })}
+        {move || buttons.get().hint.map(|hint| view! { <span class="map-hint">{tr(hint)}</span> })}
 
         <Dialog
             open=rename_open
-            title="Rename Segment"
+            title=tr("Rename Segment")
             on_close=Callback::new(move |()| rename_open.set(false))
         >
             <div
@@ -441,20 +442,20 @@ fn SegmentActions(
                 }
             >
                 <p>{move || format!("How should the segment '{}' be called?", first_name())}</p>
-                <TextField label="Segment name" value=new_name/>
+                <TextField label=tr("Segment name") value=new_name/>
             </div>
             <div class="dialog-actions">
                 <button class="btn text" on:click=move |_| rename_open.set(false)>
-                    "Cancel"
+                    {tr("Cancel")}
                 </button>
                 <button class="btn text" on:click=move |_| rename()>
-                    "Rename"
+                    {tr("Rename")}
                 </button>
             </div>
         </Dialog>
         <Dialog
             open=material_open
-            title="Segment Material"
+            title=tr("Segment Material")
             on_close=Callback::new(move |()| material_open.set(false))
         >
             <div class="dialog-content">
@@ -471,7 +472,7 @@ fn SegmentActions(
                                 .unwrap_or_default()
                                 .into_iter()
                                 .map(|material| {
-                                    let label = material_label(&material).to_owned();
+                                    let label = tr(material_label(&material));
                                     let value = material.clone();
                                     view! {
                                         <label class="radio">
@@ -492,10 +493,10 @@ fn SegmentActions(
             </div>
             <div class="dialog-actions">
                 <button class="btn text" on:click=move |_| material_open.set(false)>
-                    "Cancel"
+                    {tr("Cancel")}
                 </button>
                 <button class="btn text" on:click=move |_| set_material()>
-                    "Save"
+                    {tr("Save")}
                 </button>
             </div>
         </Dialog>
@@ -552,7 +553,7 @@ fn StructureActions(
             store.map.refetch();
         }
         reload_on_update.set_value(true);
-        store.toast("Saved successfully", false);
+        store.toast(tr("Saved successfully"), false);
     };
     let save = move |()| {
         if !docked.get_untracked() {
@@ -605,7 +606,7 @@ fn StructureActions(
                         <p class="error-text">{format!("Error loading {capability} properties")}</p>
                         <button class="btn contained" on:click=move |_| kinds.refetch()>
                             <IconView icon=Icon::Refresh/>
-                            "Retry"
+                            {tr("Retry")}
                         </button>
                     </div>
                 }
@@ -615,12 +616,12 @@ fn StructureActions(
                 return view! { <Spinner/> }.into_any();
             }
             if !docked.get() {
-                return view! { <span class="map-hint">{mode.docked_hint()}</span> }.into_any();
+                return view! { <span class="map-hint">{tr(&mode.docked_hint())}</span> }.into_any();
             }
             view! {
                 <ActionButton
                     icon=Icon::Save
-                    label="Save".to_owned()
+                    label=tr("Save")
                     disabled=saving
                     busy=saving
                     on_click=save
@@ -651,18 +652,18 @@ fn StructureActions(
                     </Show>
                     <ActionButton
                         icon=Icon::Plus
-                        label="Add".to_owned()
+                        label=tr("Add")
                         disabled=saving
                         on_click=move |()| menu_open.update(|open| *open = !*open)
                     />
                 </div>
                 <ActionButton
                     icon=Icon::Close
-                    label="Clear".to_owned()
+                    label=tr("Clear")
                     disabled=Signal::derive(move || count() == 0)
                     on_click=clear
                 />
-                <ActionButton icon=Icon::Refresh label="Refresh".to_owned() on_click=refresh/>
+                <ActionButton icon=Icon::Refresh label=tr("Refresh") on_click=refresh/>
             }
                 .into_any()
         }}

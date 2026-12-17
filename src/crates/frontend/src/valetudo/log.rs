@@ -9,6 +9,7 @@ use crate::api::store::{use_store, Query};
 use crate::api::types::{LogLevel, SetLogLevelRequest};
 use crate::api::{client, sse};
 use crate::components::{IconView, PaperContainer, Spinner};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -169,14 +170,14 @@ pub fn Log() -> impl IntoView {
         <PaperContainer>
             <Show
                 when=move || !(log_error.get() || level.is_error())
-                fallback=|| view! { <p class="error-text">"Error loading log"</p> }
+                fallback=|| view! { <p class="error-text">{tr("Error loading log")}</p> }
             >
                 <div class="log-toolbar">
                     <label class="log-filter">
                         <IconView icon=Icon::Filter/>
                         <input
                             type="text"
-                            placeholder="Filter\u{2026}"
+                            placeholder=tr("Filter\u{2026}")
                             aria-label="filter"
                             autocomplete="off"
                             spellcheck="false"
@@ -185,7 +186,7 @@ pub fn Log() -> impl IntoView {
                         />
                     </label>
                     <label class="field log-level-select">
-                        <span class="field-label">"Current Level"</span>
+                        <span class="field-label">{tr("Current Level")}</span>
                         <select
                             class="select"
                             disabled=move || level_pending.get()
@@ -213,7 +214,7 @@ pub fn Log() -> impl IntoView {
                     </label>
                     <button
                         class="icon-button log-refresh"
-                        title="Refresh"
+                        title=tr("Refresh")
                         disabled=move || fetching.get()
                         on:click=move |_| {
                             level.refetch();

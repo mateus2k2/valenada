@@ -6,6 +6,7 @@
 
 use super::eliza::{filter, Eliza};
 use crate::components::{DetailPageHeaderRow, IconView, PaperContainer, Spinner};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 use std::time::Duration;
@@ -113,7 +114,7 @@ pub fn ValetudoAi() -> impl IntoView {
     view! {
         <PaperContainer>
             <div class="ai-chat">
-                <DetailPageHeaderRow title="AI Assistant" icon=Icon::Ai/>
+                <DetailPageHeaderRow title=tr("AI Assistant") icon=Icon::Ai/>
                 <div class="ai-messages" node_ref=list>
                     <For
                         each=move || messages.get().into_iter().enumerate()
@@ -150,9 +151,9 @@ pub fn ValetudoAi() -> impl IntoView {
                             <p class="ai-bubble ai-thinking">
                                 {move || {
                                     if messages.with(Vec::is_empty) {
-                                        "Initializing..."
+                                        tr("Initializing...")
                                     } else {
-                                        "Thinking..."
+                                        tr("Thinking...")
                                     }
                                 }}
                                 <Spinner/>
@@ -166,9 +167,9 @@ pub fn ValetudoAi() -> impl IntoView {
                         rows="1"
                         placeholder=move || {
                             if finished.get() {
-                                "Session ended. Start a new one?"
+                                tr("Session ended. Start a new one?")
                             } else {
-                                "Tell me about your problems..."
+                                tr("Tell me about your problems...")
                             }
                         }
                         disabled=move || finished.get()
@@ -184,7 +185,7 @@ pub fn ValetudoAi() -> impl IntoView {
                     <button
                         class="icon-button ai-send"
                         class:finished=move || finished.get()
-                        title=move || if finished.get() { "Start over" } else { "Send" }
+                        title=move || if finished.get() { tr("Start over") } else { tr("Send") }
                         disabled=move || {
                             !finished.get() && (loading.get() || input.with(|i| i.trim().is_empty()))
                         }

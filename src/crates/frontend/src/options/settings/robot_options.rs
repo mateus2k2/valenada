@@ -15,6 +15,7 @@ use crate::components::{
     ButtonListMenuItem, LinkListMenuItem, ListMenu, PaperContainer, SelectListMenuItem,
     SelectOption, SpacerListMenuItem, SubHeaderListMenuItem, ToggleSwitchListMenuItem,
 };
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::options::settings_logic::{
     clean_route_description, mop_drying_time_description, sorted_options, system_options_label,
@@ -37,8 +38,8 @@ fn ToggleItem(
     view! {
         <ToggleSwitchListMenuItem
             icon=icon
-            primary_label=primary_label
-            secondary_label=secondary_label
+            primary_label=tr(primary_label)
+            secondary_label=tr(secondary_label)
             value=Signal::derive(move || state.with(|s| s.is_some_and(|s| s.enabled)))
             disabled=Signal::derive(move || {
                 state.is_fetching() || changing.get() || state.error().is_some()
@@ -133,16 +134,14 @@ impl Selectable {
     fn secondary_label(self, supported: Option<&Supported>) -> String {
         match self {
             Self::CarpetSensorMode => {
-                "Select what action the robot should take if it detects carpet while mopping."
-                    .to_owned()
+                tr("Select what action the robot should take if it detects carpet while mopping.")
             }
             Self::AutoEmptyInterval => {
-                "Select if and/or how often the dock should auto-empty the robot.".to_owned()
+                tr("Select if and/or how often the dock should auto-empty the robot.")
             }
-            Self::AutoEmptyDuration => "Configure the duration of the auto-empty cycle.".to_owned(),
+            Self::AutoEmptyDuration => tr("Configure the duration of the auto-empty cycle."),
             Self::MopWashTemperature => {
-                "Select if and/or how much the dock should heat the water used to rinse the mop pads."
-                    .to_owned()
+                tr("Select if and/or how much the dock should heat the water used to rinse the mop pads.")
             }
             Self::MopDryingTime => {
                 mop_drying_time_description(supported.map(|s| s.values.as_slice()))
@@ -252,7 +251,7 @@ fn SelectItem(setting: Selectable) -> impl IntoView {
             s.map(|s| {
                 sorted_options(&s.values, setting.table())
                     .into_iter()
-                    .map(|(value, label)| SelectOption::new(value, label))
+                    .map(|(value, label)| SelectOption::new(value, tr(&label)))
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default()
@@ -262,7 +261,7 @@ fn SelectItem(setting: Selectable) -> impl IntoView {
     view! {
         <SelectListMenuItem
             icon=setting.icon()
-            primary_label=setting.primary_label()
+            primary_label=tr(setting.primary_label())
             secondary_label=secondary
             options=options
             value=Signal::derive(move || value.data().unwrap_or_default())
@@ -291,9 +290,9 @@ fn LocateItem() -> impl IntoView {
     view! {
         <ButtonListMenuItem
             icon=Icon::Pin
-            primary_label="Locate Robot"
-            secondary_label="The robot will play a sound to announce its location"
-            button_label="Go"
+            primary_label=tr("Locate Robot")
+            secondary_label=tr("The robot will play a sound to announce its location")
+            button_label=tr("Go")
             loading=locating
             action=move |()| {
                 store
@@ -496,7 +495,7 @@ pub fn RobotOptions() -> impl IntoView {
                 <LinkListMenuItem
                     url="/options/robot/system"
                     icon=Icon::Settings
-                    primary_label="System Options"
+                    primary_label=tr("System Options")
                     secondary_label=label
                 />
             }
@@ -509,8 +508,8 @@ pub fn RobotOptions() -> impl IntoView {
                 <LinkListMenuItem
                     url="/options/robot/quirks"
                     icon=Icon::Star
-                    primary_label="Quirks"
-                    secondary_label="Configure firmware-specific quirks"
+                    primary_label=tr("Quirks")
+                    secondary_label=tr("Configure firmware-specific quirks")
                 />
             }
             .into_any(),
@@ -522,8 +521,8 @@ pub fn RobotOptions() -> impl IntoView {
             <LinkListMenuItem
                 url="/options/robot/audio_files"
                 icon=Icon::Volume
-                primary_label="Audio Files"
-                secondary_label="Browse, download and replace the robot's voice prompts"
+                primary_label=tr("Audio Files")
+                secondary_label=tr("Browse, download and replace the robot's voice prompts")
             />
         }
         .into_any(),
@@ -533,8 +532,8 @@ pub fn RobotOptions() -> impl IntoView {
             <LinkListMenuItem
                 url="/options/robot/debug_sensors"
                 icon=Icon::Code
-                primary_label="Debug Sensors"
-                secondary_label="Live motor and sensor telemetry"
+                primary_label=tr("Debug Sensors")
+                secondary_label=tr("Live motor and sensor telemetry")
             />
         }
         .into_any(),
@@ -555,15 +554,15 @@ pub fn RobotOptions() -> impl IntoView {
         if !items.is_empty() {
             items.push(view! { <SpacerListMenuItem/> }.into_any());
         }
-        items.push(view! { <SubHeaderListMenuItem primary_label=title icon=icon/> }.into_any());
+        items.push(view! { <SubHeaderListMenuItem primary_label=tr(title) icon=icon/> }.into_any());
         items.extend(group);
     }
 
     view! {
         <PaperContainer>
             <ListMenu
-                primary_header="Robot Options"
-                secondary_header="Tunables and actions provided by the robot's firmware"
+                primary_header=tr("Robot Options")
+                secondary_header=tr("Tunables and actions provided by the robot's firmware")
             >
                 {items}
             </ListMenu>

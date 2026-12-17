@@ -10,6 +10,7 @@ use crate::api::store::{use_store, Query};
 use crate::api::types::{Capability, ValetudoDataPoint};
 use crate::app::use_theme;
 use crate::components::{Dialog, IconView, PaperContainer, Skeleton};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::util::format::{stat_name, stat_value};
 use leptos::prelude::*;
@@ -71,7 +72,7 @@ fn StatisticsAward(achievement: Option<Achievement>, achieved: bool) -> impl Int
                     text-anchor="middle"
                     fill=move || colors.get().text
                 >
-                    {title}
+                    {tr(title)}
                 </text>
             </svg>
         </div>
@@ -124,15 +125,15 @@ fn StatisticsGridItem(data_point: ValetudoDataPoint) -> impl IntoView {
     let data_point = StoredValue::new(data_point);
 
     view! {
-        <AwardCard achievement=most_recent achieved=most_recent.is_some() description=description>
+        <AwardCard achievement=most_recent achieved=most_recent.is_some() description=tr(description)>
             <div class="statistic-total">
                 <div class="statistic">
-                    <span class="caption">{format!("Total {name}")}</span>
+                    <span class="caption">{format!("{} {}", tr("Total"), tr(name))}</span>
                     <span class="statistic-value">{stat_value(&data_point.get_value())}</span>
                 </div>
                 <button
                     class="icon-button"
-                    title="Achievement Overview"
+                    title=tr("Achievement Overview")
                     on:click=move |_| overview_open.set(true)
                 >
                     <IconView icon=Icon::History/>
@@ -141,7 +142,7 @@ fn StatisticsGridItem(data_point: ValetudoDataPoint) -> impl IntoView {
         </AwardCard>
         <Dialog
             open=overview_open
-            title=format!("{name} Achievements")
+            title=format!("{} {}", tr(name), tr("Achievements"))
             on_close=Callback::new(move |()| overview_open.set(false))
         >
             <div class="dialog-content achievement-overview">
@@ -164,13 +165,13 @@ fn StatisticsGridItem(data_point: ValetudoDataPoint) -> impl IntoView {
                                 <AwardCard
                                     achievement=Some(entry.achievement)
                                     achieved=entry.achieved
-                                    description=entry.achievement.description
+                                    description=tr(entry.achievement.description)
                                 >
                                     {achieved_at
                                         .map(|value| {
                                             view! {
                                                 <div class="statistic">
-                                                    <span class="caption">"Achieved at"</span>
+                                                    <span class="caption">{tr("Achieved at")}</span>
                                                     <span>{value}</span>
                                                 </div>
                                             }
@@ -183,7 +184,7 @@ fn StatisticsGridItem(data_point: ValetudoDataPoint) -> impl IntoView {
             </div>
             <div class="dialog-actions">
                 <button class="btn text" on:click=move |_| overview_open.set(false)>
-                    "Close"
+                    {tr("Close")}
                 </button>
             </div>
         </Dialog>
@@ -207,7 +208,7 @@ fn TotalStatisticsInternal() -> impl IntoView {
                 return view! { <Skeleton height="24rem"/> }.into_any();
             }
             let Some(statistics) = sorted.get() else {
-                return view! { <p class="error-text">"Error loading statistics"</p> }.into_any();
+                return view! { <p class="error-text">{tr("Error loading statistics")}</p> }.into_any();
             };
             view! {
                 <div class="statistics-grid">
@@ -232,7 +233,7 @@ pub fn TotalStatistics() -> impl IntoView {
                     view! { <TotalStatisticsInternal/> }.into_any()
                 } else {
                     view! {
-                        <p class="error-text">"This robot does not support total statistics."</p>
+                        <p class="error-text">{tr("This robot does not support total statistics.")}</p>
                     }
                         .into_any()
                 }

@@ -5,6 +5,7 @@
 use crate::api::client;
 use crate::api::store::{use_store, Query};
 use crate::components::{IconView, PaperContainer, ReloadableCard, Spinner};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -51,18 +52,18 @@ pub fn AudioFiles() -> impl IntoView {
 
     view! {
         <PaperContainer>
-            <ReloadableCard title="Voice prompts">
+            <ReloadableCard title=tr("Voice prompts")>
                 <p class="text-information">
-                    "The clips the robot speaks, served from "
+                    {tr("The clips the robot speaks, served from ")}
                     <code>"/data/mi_robot/audio_files"</code>
-                    ". Preview one in place, download it, or replace it with your own "
-                    <code>".mp3"</code> " (same name = same prompt)."
+                    {tr(". Preview one in place, download it, or replace it with your own ")}
+                    <code>".mp3"</code> {tr(" (same name = same prompt).")}
                 </p>
                 {move || {
                     let (count, bytes) = total.get();
                     view! {
                         <div class="text-information">
-                            <span class="caption">"Files"</span>
+                            <span class="caption">{tr("Files")}</span>
                             <span>{format!("{count} ({})", human_size(bytes))}</span>
                         </div>
                     }
@@ -73,11 +74,11 @@ pub fn AudioFiles() -> impl IntoView {
                     return view! { <div class="skeleton"></div> }.into_any();
                 }
                 let Some(list) = files.data() else {
-                    return view! { <p class="error-text">"Error loading audio files"</p> }
+                    return view! { <p class="error-text">{tr("Error loading audio files")}</p> }
                         .into_any();
                 };
                 if list.is_empty() {
-                    return view! { <p class="secondary-text">"No audio files found"</p> }
+                    return view! { <p class="secondary-text">{tr("No audio files found")}</p> }
                         .into_any();
                 }
                 list.into_iter()
@@ -118,12 +119,12 @@ pub fn AudioFiles() -> impl IntoView {
                                                     class="btn"
                                                     href=url
                                                     download=dl_name
-                                                    title="Download"
-                                                    aria-label="Download"
+                                                    title=tr("Download")
+                                                    aria-label=tr("Download")
                                                 >
                                                     <IconView icon=Icon::Download/>
                                                 </a>
-                                                <label class="btn" title="Replace" aria-label="Replace">
+                                                <label class="btn" title=tr("Replace") aria-label=tr("Replace")>
                                                     <IconView icon=Icon::Upload/>
                                                     <input
                                                         type="file"

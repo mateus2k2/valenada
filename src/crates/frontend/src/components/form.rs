@@ -1,6 +1,7 @@
 //! Form controls in the style of MUI's standard text field and checkbox.
 
 use super::IconView;
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 
@@ -79,7 +80,7 @@ pub fn TextField(
                             <button
                                 type="button"
                                 class="icon-button field-adornment"
-                                title="Toggle visibility"
+                                title=tr("Toggle visibility")
                                 on:click=move |ev| {
                                     ev.prevent_default();
                                     reveal.update(|r| *r = !*r);

@@ -12,6 +12,7 @@ use crate::components::{
     Checkbox, ConfirmationDialog, DetailPageHeaderRow, Dialog, InfoBox, LinkListMenuItem, ListMenu,
     LoadState, PaperContainer, SpacerListMenuItem, TextField,
 };
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::options::settings_logic::{
     extract_host_from_url, format_ratio, parse_ntp_numbers, wifi_signal_bars, MS_PER_HOUR,
@@ -26,16 +27,16 @@ pub fn ConnectivityOptions() -> impl IntoView {
     view! {
         <PaperContainer>
             <ListMenu
-                primary_header="Connectivity Options"
-                secondary_header="Configure how Valenada and your robot communicate with the outside world"
+                primary_header=tr("Connectivity Options")
+                secondary_header=tr("Configure how Valenada and your robot communicate with the outside world")
             >
                 {wifi
                     .then(|| {
                         view! {
                             <LinkListMenuItem
                                 url="/options/connectivity/wifi"
-                                primary_label="Wi-Fi Connectivity"
-                                secondary_label="Check connection details and modify the configuration"
+                                primary_label=tr("Wi-Fi Connectivity")
+                                secondary_label=tr("Check connection details and modify the configuration")
                                 icon=Icon::Connectivity
                             />
                             <SpacerListMenuItem/>
@@ -43,26 +44,26 @@ pub fn ConnectivityOptions() -> impl IntoView {
                     })}
                 <LinkListMenuItem
                     url="/options/connectivity/mqtt"
-                    primary_label="MQTT Connectivity"
-                    secondary_label="Connect Valenada to your MQTT Broker"
+                    primary_label=tr("MQTT Connectivity")
+                    secondary_label=tr("Connect Valenada to your MQTT Broker")
                     icon=Icon::Server
                 />
                 <LinkListMenuItem
                     url="/options/connectivity/ntp"
-                    primary_label="NTP Connectivity"
-                    secondary_label="Configure the integrated Network Time Protocol (NTP) client"
+                    primary_label=tr("NTP Connectivity")
+                    secondary_label=tr("Configure the integrated Network Time Protocol (NTP) client")
                     icon=Icon::Clock
                 />
                 <LinkListMenuItem
                     url="/options/connectivity/networkadvertisement"
-                    primary_label="Network Advertisement"
-                    secondary_label="Control Bonjour/mDNS and SSDP/UPnP discoverability"
+                    primary_label=tr("Network Advertisement")
+                    secondary_label=tr("Control Bonjour/mDNS and SSDP/UPnP discoverability")
                     icon=Icon::Broadcast
                 />
                 <LinkListMenuItem
                     url="/options/connectivity/auth"
-                    primary_label="Auth Settings"
-                    secondary_label="Restrict access to Valenada"
+                    primary_label=tr("Auth Settings")
+                    secondary_label=tr("Restrict access to Valenada")
                     icon=Icon::Key
                 />
             </ListMenu>
@@ -107,27 +108,27 @@ pub fn AuthSettingsPage() -> impl IntoView {
 
     view! {
         <PaperContainer>
-            <DetailPageHeaderRow title="HTTP Basic Auth" icon=Icon::Lock/>
+            <DetailPageHeaderRow title=tr("HTTP Basic Auth") icon=Icon::Lock/>
             <Show
                 when=move || config.with(|c| c.is_some())
                 fallback=move || {
                     view! {
                         <LoadState
                             is_error=Signal::derive(move || config.is_error())
-                            error="Error loading HTTP Basic Auth configuration"
+                            error=tr("Error loading HTTP Basic Auth configuration")
                         />
                     }
                 }
             >
                 <Checkbox
-                    label="HTTP Basic Auth enabled"
+                    label=tr("HTTP Basic Auth enabled")
                     checked=enabled
                     on_change=move |_| modified.set(true)
                 />
                 <div class="form-row">
-                    <TextField label="Username" value=username disabled=disabled on_input=touch/>
+                    <TextField label=tr("Username") value=username disabled=disabled on_input=touch/>
                     <TextField
-                        label="Password"
+                        label=tr("Password")
                         value=password
                         input_type="password"
                         disabled=disabled
@@ -137,13 +138,13 @@ pub fn AuthSettingsPage() -> impl IntoView {
                 <div class="form-info">
                     <InfoBox>
                         <p class="info-text">
-                            "Valenada will by default try to block access from public-routable IP addresses for your safety and convenience."
+                            {tr("Valenada will by default try to block access from public-routable IP addresses for your safety and convenience.")}
                             <br/>
-                            "If you want to allow external access to your Valenada instance, consider using a VPN such as WireGuard or OpenVPN to ensure the safety of your network."
+                            {tr("If you want to allow external access to your Valenada instance, consider using a VPN such as WireGuard or OpenVPN to ensure the safety of your network.")}
                             <br/> <br/>
-                            "If you don't want to use a VPN, usage of a reverse proxy in front of Valenada and all of your other IoT and network services (e.g. Home Assistant, Jellyfin) is strongly recommended. "
-                            "A proper Webserver (e.g. nginx, Apache) is engineered and hardened to be public-facing. "
-                            "Additionally, a setup like that provides you with central access logs and the ability to implement a central auth."
+                            {tr("If you don't want to use a VPN, usage of a reverse proxy in front of Valenada and all of your other IoT and network services (e.g. Home Assistant, Jellyfin) is strongly recommended. ")}
+                            {tr("A proper Webserver (e.g. nginx, Apache) is engineered and hardened to be public-facing. ")}
+                            {tr("Additionally, a setup like that provides you with central access logs and the ability to implement a central auth.")}
                         </p>
                     </InfoBox>
                 </div>
@@ -193,7 +194,7 @@ pub fn NetworkAdvertisementSettingsPage() -> impl IntoView {
 
     view! {
         <PaperContainer>
-            <DetailPageHeaderRow title="Network Advertisement" icon=Icon::Broadcast/>
+            <DetailPageHeaderRow title=tr("Network Advertisement") icon=Icon::Broadcast/>
             <Show
                 when=move || config.with(|c| c.is_some()) && properties.with(|p| p.is_some())
                 fallback=move || {
@@ -202,31 +203,31 @@ pub fn NetworkAdvertisementSettingsPage() -> impl IntoView {
                             is_error=Signal::derive(move || {
                                 config.is_error() || properties.is_error()
                             })
-                            error="Error loading Network Advertisement configuration"
+                            error=tr("Error loading Network Advertisement configuration")
                         />
                     }
                 }
             >
                 <Checkbox
-                    label="Network Advertisement enabled"
+                    label=tr("Network Advertisement enabled")
                     checked=enabled
                     on_change=move |_| modified.set(true)
                 />
                 <div class="form-row">
-                    <TextField label="Zeroconf Hostname" value=hostname disabled=true/>
+                    <TextField label=tr("Zeroconf Hostname") value=hostname disabled=true/>
                 </div>
                 <div class="form-info">
                     <InfoBox>
                         <p class="info-text">
-                            "To allow quick autodiscovery by the companion apps, Valenada advertises its presence on your local network using mDNS/Bonjour and SSDP/UPnP. "
-                            "It is not recommended to disable this feature, as it will break those companion apps."
+                            {tr("To allow quick autodiscovery by the companion apps, Valenada advertises its presence on your local network using mDNS/Bonjour and SSDP/UPnP. ")}
+                            {tr("It is not recommended to disable this feature, as it will break those companion apps.")}
                             <br/> <br/>
-                            "One common pitfall of these \"it just works\" technologies is that they're incredibly hard to debug the moment they don't anymore. "
-                            "They're using Multicast broadcasts, which, by-default, cannot traverse subnet boundaries. "
-                            "It is also a networking feature obscure enough to still sometimes be broken by bad Wi-Fi driver or OS updates, misconfiguration or just broken hardware in general."
+                            {tr("One common pitfall of these \"it just works\" technologies is that they're incredibly hard to debug the moment they don't anymore. ")}
+                            {tr("They're using Multicast broadcasts, which, by-default, cannot traverse subnet boundaries. ")}
+                            {tr("It is also a networking feature obscure enough to still sometimes be broken by bad Wi-Fi driver or OS updates, misconfiguration or just broken hardware in general.")}
                             <br/>
-                            "They are, however, optional, as you just need to know the IP of the robot to talk with Valenada. "
-                            "You can get that from your router's webinterface and then e.g., create a browser bookmark for it."
+                            {tr("They are, however, optional, as you just need to know the IP of the robot to talk with Valenada. ")}
+                            {tr("You can get that from your router's webinterface and then e.g., create a browser bookmark for it.")}
                         </p>
                     </InfoBox>
                 </div>
@@ -270,7 +271,7 @@ pub fn NTPConnectivityPage() -> impl IntoView {
         Signal::derive(move || {
             crate::options::settings_logic::parse_int(&field.get())
                 .is_none()
-                .then(|| "Not a number".to_owned())
+                .then(|| tr("Not a number"))
         })
     };
     let save = move |()| {
@@ -308,7 +309,7 @@ pub fn NTPConnectivityPage() -> impl IntoView {
     view! {
         <PaperContainer>
             <DetailPageHeaderRow
-                title="NTP Connectivity"
+                title=tr("NTP Connectivity")
                 icon=Icon::Clock
                 on_refresh=move |()| status.refetch()
                 refreshing=Signal::derive(move || status.is_fetching())
@@ -319,7 +320,7 @@ pub fn NTPConnectivityPage() -> impl IntoView {
                     view! {
                         <LoadState
                             is_error=Signal::derive(move || status.is_error() || config.is_error())
-                            error="Error loading NTP Client configuration"
+                            error=tr("Error loading NTP Client configuration")
                         />
                     }
                 }
@@ -332,25 +333,25 @@ pub fn NTPConnectivityPage() -> impl IntoView {
                             ntp_state::ERROR => {
                                 view! {
                                     <span class="status-hero-title error-text">
-                                        "Error: " {state.type_.unwrap_or_default()}
+                                        {tr("Error: ")} {state.type_.unwrap_or_default()}
                                     </span>
                                     <span class="error-text">{state.message.unwrap_or_default()}</span>
                                 }
                                     .into_any()
                             }
                             ntp_state::ENABLED => {
-                                view! { <span class="status-hero-title">"Time sync enabled"</span> }
+                                view! { <span class="status-hero-title">{tr("Time sync enabled")}</span> }
                                     .into_any()
                             }
                             ntp_state::DISABLED => {
-                                view! { <span class="status-hero-title">"Time sync disabled"</span> }
+                                view! { <span class="status-hero-title">{tr("Time sync disabled")}</span> }
                                     .into_any()
                             }
                             ntp_state::SYNCED => {
                                 view! {
-                                    <span class="status-hero-title">"Time sync successful"</span>
+                                    <span class="status-hero-title">{tr("Time sync successful")}</span>
                                     <span>
-                                        "Offset: " {state.offset.map(|o| o.to_string()).unwrap_or_default()}
+                                        {tr("Offset: ")} {state.offset.map(|o| o.to_string()).unwrap_or_default()}
                                         " ms"
                                     </span>
                                 }
@@ -361,22 +362,22 @@ pub fn NTPConnectivityPage() -> impl IntoView {
                         Some(view)
                     }}
                     <span class="status-hero-detail">
-                        "Current robot time: "
+                        {tr("Current robot time: ")}
                         {move || status.with(|s| s.map(|s| s.robot_time.clone()).unwrap_or_default())}
                     </span>
                 </StatusHero>
                 <hr class="form-divider"/>
-                <Checkbox label="NTP enabled" checked=enabled on_change=move |_| modified.set(true)/>
+                <Checkbox label=tr("NTP enabled") checked=enabled on_change=move |_| modified.set(true)/>
                 <div class="form-row">
                     <TextField
-                        label="Server"
+                        label=tr("Server")
                         value=server
                         disabled=disabled
                         transform=Callback::new(|typed: String| extract_host_from_url(&typed))
                         on_input=touch
                     />
                     <TextField
-                        label="Port"
+                        label=tr("Port")
                         value=port
                         input_type="number"
                         disabled=disabled
@@ -384,7 +385,7 @@ pub fn NTPConnectivityPage() -> impl IntoView {
                         on_input=touch
                     />
                     <TextField
-                        label="Interval (hours)"
+                        label=tr("Interval (hours)")
                         value=hours
                         input_type="number"
                         disabled=disabled
@@ -392,7 +393,7 @@ pub fn NTPConnectivityPage() -> impl IntoView {
                         on_input=touch
                     />
                     <TextField
-                        label="Timeout (seconds)"
+                        label=tr("Timeout (seconds)")
                         value=seconds
                         input_type="number"
                         disabled=disabled
@@ -403,8 +404,8 @@ pub fn NTPConnectivityPage() -> impl IntoView {
                 <div class="form-info">
                     <InfoBox>
                         <p class="info-text">
-                            "Valenada needs a synchronized clock for timers to work and the log timestamps to make sense. "
-                            "Additionally, anything using TLS (e.g. the inbuilt Updater) also requires the correct current time to work."
+                            {tr("Valenada needs a synchronized clock for timers to work and the log timestamps to make sense. ")}
+                            {tr("Additionally, anything using TLS (e.g. the inbuilt Updater) also requires the correct current time to work.")}
                         </p>
                     </InfoBox>
                 </div>
@@ -457,7 +458,7 @@ pub fn WifiConnectivityPage() -> impl IntoView {
     view! {
         <PaperContainer>
             <DetailPageHeaderRow
-                title="Wi-Fi Connectivity"
+                title=tr("Wi-Fi Connectivity")
                 icon=Icon::Connectivity
                 on_refresh=move |()| status.refetch()
                 refreshing=Signal::derive(move || status.is_fetching())
@@ -468,7 +469,7 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                     view! {
                         <LoadState
                             is_error=Signal::derive(move || status.is_error() || properties.is_error())
-                            error="Error loading Wi-Fi Status"
+                            error=tr("Error loading Wi-Fi Status")
                         />
                     }
                 }
@@ -479,7 +480,7 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                         let status = status.data()?;
                         let view = match status.state.as_str() {
                             "not_connected" => {
-                                view! { <span class="status-hero-title">"Not connected"</span> }
+                                view! { <span class="status-hero-title">{tr("Not connected")}</span> }
                                     .into_any()
                             }
                             "connected" => {
@@ -487,7 +488,7 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                                 let bars = wifi_signal_bars(details.signal);
                                 view! {
                                     <span class="status-hero-title">
-                                        {details.ssid.unwrap_or_else(|| "Unknown SSID".to_owned())}
+                                        {details.ssid.unwrap_or_else(|| tr("Unknown SSID"))}
                                     </span>
                                     {details
                                         .signal
@@ -517,13 +518,13 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                                 }
                                     .into_any()
                             }
-                            _ => view! { <span class="status-hero-title">"Unknown"</span> }.into_any(),
+                            _ => view! { <span class="status-hero-title">{tr("Unknown")}</span> }.into_any(),
                         };
                         Some(view)
                     }}
                 </StatusHero>
                 <hr class="form-divider"/>
-                <h3 class="form-title">"Change Wi-Fi configuration"</h3>
+                <h3 class="form-title">{tr("Change Wi-Fi configuration")}</h3>
                 <Show
                     when=move || reconfigurable.get()
                     fallback=|| {
@@ -531,19 +532,19 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                             <div class="form-info">
                                 <InfoBox>
                                     <p class="info-text">
-                                        "To connect your robot to a different Wi-Fi network, you need to do a Wi-Fi reset and then configure the new one using Valenada. "
-                                        "For most Xiaomi-ecosystem-style robots, this means pressing and holding the two outer buttons (usually \"Home\" and \"Spot Clean\" or \"Home\" and \"Power\" if there are just two) until the robot talks to you."
+                                        {tr("To connect your robot to a different Wi-Fi network, you need to do a Wi-Fi reset and then configure the new one using Valenada. ")}
+                                        {tr("For most Xiaomi-ecosystem-style robots, this means pressing and holding the two outer buttons (usually \"Home\" and \"Spot Clean\" or \"Home\" and \"Power\" if there are just two) until the robot talks to you.")}
                                         <br/> <br/>
-                                        "Some supported robots may have dedicated connectivity buttons you need to press and hold. "
-                                        "If it is anything more special than that, you will find guidance for your model of robot on the \"Supported Robots\" page in the docs on "
+                                        {tr("Some supported robots may have dedicated connectivity buttons you need to press and hold. ")}
+                                        {tr("If it is anything more special than that, you will find guidance for your model of robot on the \"Supported Robots\" page in the docs on ")}
                                         <a href="https://valetudo.cloud" target="_blank" rel="noreferrer">
                                             "valetudo.cloud"
                                         </a> "." <br/>
-                                        "The robot may also have come with a manual by the vendor, which might contain guidance."
-                                        <br/> <br/> <strong>"Note:"</strong> <br/>
-                                        "Don't be confused by buttons labelled \"Reset\" close to a Wi-Fi LED."
+                                        {tr("The robot may also have come with a manual by the vendor, which might contain guidance.")}
+                                        <br/> <br/> <strong>{tr("Note:")}</strong> <br/>
+                                        {tr("Don't be confused by buttons labelled \"Reset\" close to a Wi-Fi LED.")}
                                         <br/>
-                                        "Proximity does not mean that they're related. Instead, they usually factory-reset the machine, which is not what you want."
+                                        {tr("Proximity does not mean that they're related. Instead, they usually factory-reset the machine, which is not what you want.")}
                                     </p>
                                 </InfoBox>
                             </div>
@@ -552,9 +553,9 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                     }
                 >
                     <div class="form-row">
-                        <TextField label="SSID/Wi-Fi name" value=ssid on_input=touch/>
+                        <TextField label=tr("SSID/Wi-Fi name") value=ssid on_input=touch/>
                         <TextField
-                            label="PSK/Password"
+                            label=tr("PSK/Password")
                             value=psk
                             input_type="password"
                             on_input=touch
@@ -572,20 +573,20 @@ pub fn WifiConnectivityPage() -> impl IntoView {
             </Show>
             <ConfirmationDialog
                 open=confirmation_open
-                title="Apply new Wi-Fi configuration?"
+                title=tr("Apply new Wi-Fi configuration?")
                 on_accept=apply
             >
                 <p>
-                    "Are you sure you want to apply the new Wifi settings?" <br/> <br/>
-                    <strong>"Hint:"</strong> <br/>
-                    "You can always revert back to the integrated Wifi Hotspot. "
-                    "Check the documentation supplied with your robot for instructions on how to do so."
+                    {tr("Are you sure you want to apply the new Wifi settings?")} <br/> <br/>
+                    <strong>{tr("Hint:")}</strong> <br/>
+                    {tr("You can always revert back to the integrated Wifi Hotspot. ")}
+                    {tr("Check the documentation supplied with your robot for instructions on how to do so.")}
                 </p>
             </ConfirmationDialog>
-            <Dialog open=final_open title="New Wifi configuration is applying">
+            <Dialog open=final_open title=tr("New Wifi configuration is applying")>
                 <div class="dialog-content">
                     <p>
-                        "After pressing OK the page will refresh. However, you will most likely need to change the URL since the robot will connect to a new Wifi."
+                        {tr("After pressing OK the page will refresh. However, you will most likely need to change the URL since the robot will connect to a new Wifi.")}
                     </p>
                 </div>
                 <div class="dialog-actions">
@@ -595,7 +596,7 @@ pub fn WifiConnectivityPage() -> impl IntoView {
                             let _ = window().location().reload();
                         }
                     >
-                        "OK"
+                        {tr("OK")}
                     </button>
                 </div>
             </Dialog>

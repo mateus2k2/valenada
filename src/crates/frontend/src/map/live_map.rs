@@ -30,6 +30,7 @@ use crate::home::map_extras::{
     IntegrationHelpDialog, LiveMapModeSwitcher, LongPressButton, ObstacleDialog,
 };
 use crate::home::obstacles::{obstacle_tap_padding, tapped_obstacle, TappedObstacle};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::util::browser::{local_storage_get, local_storage_set, now_ms, Listener};
 use leptos::prelude::*;
@@ -758,7 +759,7 @@ fn LiveMap(map: Signal<Option<Arc<ValetudoMap>>>) -> impl IntoView {
                             />
                         }
                     })}
-                <button class="fab small" title="Fit map to view" on:click=fit>
+                <button class="fab small" title=tr("Fit map to view") on:click=fit>
                     <IconView icon=Icon::Fit/>
                 </button>
             </div>
@@ -798,7 +799,7 @@ fn IterationButton(count: RwSignal<u32>, max: Signal<u32>) -> impl IntoView {
         <Show when=move || { max.get() > 1 }>
             <button
                 class="btn map-action"
-                title="Iteration Count"
+                title=tr("Iteration Count")
                 on:click=move |_| count.update(|c| *c = next_iteration_count(*c, max.get_untracked()))
             >
                 <IconView icon=Icon::Repeat/>
@@ -863,10 +864,10 @@ fn SegmentActions(ui: MapUi, on_clear: impl Fn() + Copy + Send + Sync + 'static)
         <Show when=move || { count() > 0 }>
             <button class="btn map-action" on:click=move |_| on_clear()>
                 <IconView icon=Icon::Close/>
-                "Clear"
+                {tr("Clear")}
             </button>
             <Show when=move || !can_start.get()>
-                <span class="map-hint">"Cannot start segment cleaning while the robot is busy"</span>
+                <span class="map-hint">{tr("Cannot start segment cleaning while the robot is busy")}</span>
             </Show>
         </Show>
     }
@@ -951,10 +952,10 @@ fn ZoneActions(
                 on:click=move |_| ui.zones.set(Vec::new())
             >
                 <IconView icon=Icon::Close/>
-                "Clear"
+                {tr("Clear")}
             </button>
             <Show when=move || !can_start.get()>
-                <span class="map-hint">"Cannot start zone cleaning while the robot is busy"</span>
+                <span class="map-hint">{tr("Cannot start zone cleaning while the robot is busy")}</span>
             </Show>
         </Show>
     }
@@ -1005,17 +1006,17 @@ fn GoToActions(
             on_click=Callback::new(go)
             on_long_press=Callback::new(show_help)
         >
-            "Go To Location"
+            {tr("Go To Location")}
         </LongPressButton>
         <IntegrationHelpDialog open=help_open help=IntegrationHelp::GoTo payload=help_payload/>
         <Show when=has_target>
             <button class="btn map-action" on:click=move |_| ui.go_to_target.set(None)>
                 <IconView icon=Icon::Close/>
-                "Clear"
+                {tr("Clear")}
             </button>
         </Show>
         <Show when=move || !can_start.get()>
-            <span class="map-hint">"Cannot go to point while the robot is busy"</span>
+            <span class="map-hint">{tr("Cannot go to point while the robot is busy")}</span>
         </Show>
     }
 }
@@ -1044,9 +1045,9 @@ pub fn LiveMapPage() -> impl IntoView {
             1 => {
                 view! {
                     <div class="centered">
-                        <p class="error-text">"Error loading map data"</p>
+                        <p class="error-text">{tr("Error loading map data")}</p>
                         <button class="btn" on:click=move |_| store.map.refetch()>
-                            "Retry"
+                            {tr("Retry")}
                         </button>
                     </div>
                 }

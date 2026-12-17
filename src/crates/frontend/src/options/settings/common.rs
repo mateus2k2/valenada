@@ -4,6 +4,7 @@ use crate::api::store::Store;
 use crate::api::types::Capability;
 use crate::api::ApiError;
 use crate::components::{IconView, Spinner};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -49,7 +50,7 @@ pub fn SaveButton(
                 on:click=move |_| on_save.run(())
             >
                 {move || saving.get().then(|| view! { <Spinner/> })}
-                "Save configuration"
+                {tr("Save configuration")}
             </button>
         </div>
     }

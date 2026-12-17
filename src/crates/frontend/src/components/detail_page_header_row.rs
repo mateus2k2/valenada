@@ -1,6 +1,7 @@
 //! The title row of a detail page (`components/DetailPageHeaderRow.tsx`).
 
 use super::{HelpButton, IconView, Spinner};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 
@@ -30,7 +31,7 @@ pub fn DetailPageHeaderRow(
                     view! {
                         <button
                             class="icon-button"
-                            title="Refresh"
+                            title=tr("Refresh")
                             disabled=move || refreshing.get()
                             on:click=move |_| on_refresh.run(())
                         >

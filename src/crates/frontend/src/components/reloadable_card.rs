@@ -1,6 +1,7 @@
 //! A titled card with reload and help buttons (`components/ReloadableCard.tsx`).
 
 use super::{HelpButton, IconView, Spinner};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 
@@ -39,7 +40,7 @@ pub(super) fn render(
                         view! {
                             <button
                                 class="icon-button"
-                                title="Refresh"
+                                title=tr("Refresh")
                                 disabled=move || loading.get()
                                 on:click=move |_| on_reload.run(())
                             >

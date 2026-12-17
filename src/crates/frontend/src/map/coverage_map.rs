@@ -6,6 +6,7 @@ use super::canvas::{CanvasConfig, CanvasUi, MapCanvasView, MapPageFrame, Paths, 
 use super::help;
 use crate::api::store::use_store;
 use crate::components::{HelpDialog, IconView};
+use crate::i18n::{tr, tr_or};
 use crate::icons::Icon;
 use leptos::prelude::*;
 
@@ -34,11 +35,11 @@ fn RobotCoverageMap() -> impl IntoView {
         <div class="map-container">
             <MapCanvasView map=map config=config ui=CanvasUi::passive()/>
             <div class="map-tools">
-                <button class="fab" title="Help" on:click=move |_| help_open.set(true)>
+                <button class="fab" title=tr("Help") on:click=move |_| help_open.set(true)>
                     <IconView icon=Icon::Help/>
                 </button>
             </div>
-            <HelpDialog open=help_open help_text=help::ROBOT_COVERAGE_MAP/>
+            <HelpDialog open=help_open help_text=tr_or(help::ROBOT_COVERAGE_MAP, help::ROBOT_COVERAGE_MAP_PT)/>
         </div>
     }
 }

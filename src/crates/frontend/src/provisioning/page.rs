@@ -8,6 +8,7 @@ use crate::api::client;
 use crate::api::store::{use_store, Query};
 use crate::api::types::{Capability, WifiConfiguration};
 use crate::components::{Dialog, IconView, Logo, Skeleton, Spinner, TextField};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::prelude::*;
 
@@ -46,7 +47,7 @@ fn WifiScan(on_select: Callback<String>) -> impl IntoView {
                 if shown.is_empty() {
                     return view! {
                         <p class="wifi-scan-empty secondary-text">
-                            "No Wi-Fi networks found or background network scan still active"
+                            {tr("No Wi-Fi networks found or background network scan still active")}
                         </p>
                     }
                         .into_any();
@@ -81,7 +82,7 @@ fn WifiScan(on_select: Callback<String>) -> impl IntoView {
                                     class="wifi-network more"
                                     on:click=move |_| limit.update(|l| *l += SCAN_RESULT_BATCH_SIZE)
                                 >
-                                    "See more results"
+                                    {tr("See more results")}
                                 </button>
                             }
                         })}
@@ -100,9 +101,9 @@ fn WifiScan(on_select: Callback<String>) -> impl IntoView {
                 <span>
                     {move || {
                         if scan.is_fetching() {
-                            "Scanning..."
+                            tr("Scanning...")
                         } else {
-                            "Press to scan for Wi-Fi networks"
+                            tr("Press to scan for Wi-Fi networks")
                         }
                     }}
                 </span>
@@ -147,7 +148,7 @@ pub fn ProvisioningPage(on_applied: Callback<()>) -> impl IntoView {
                     <Logo/>
                 </div>
                 <p class="provisioning-intro">
-                    "Please join the robot to your Wi-Fi network to start using Valenada"
+                    {tr("Please join the robot to your Wi-Fi network to start using Valenada")}
                 </p>
                 <hr/>
                 {move || {
@@ -156,7 +157,7 @@ pub fn ProvisioningPage(on_applied: Callback<()>) -> impl IntoView {
                     }
                     let (Some(robot), Some(version)) = (store.robot_information.data(), version.data())
                     else {
-                        return view! { <p class="error-text">"No robot information"</p> }.into_any();
+                        return view! { <p class="error-text">{tr("No robot information")}</p> }.into_any();
                     };
                     let facts = [
                         ("Valenada", version.release),
@@ -167,7 +168,7 @@ pub fn ProvisioningPage(on_applied: Callback<()>) -> impl IntoView {
                         .map(|(header, body)| {
                             view! {
                                 <div class="provisioning-fact">
-                                    <span class="caption">{header}</span>
+                                    <span class="caption">{tr(header)}</span>
                                     <span>{body}</span>
                                 </div>
                             }
@@ -184,8 +185,8 @@ pub fn ProvisioningPage(on_applied: Callback<()>) -> impl IntoView {
                         }
                     })}
                 <div class="provisioning-form">
-                    <TextField label="SSID/Wi-Fi name" value=ssid/>
-                    <TextField label="PSK/Password" value=password input_type="password"/>
+                    <TextField label=tr("SSID/Wi-Fi name") value=ssid/>
+                    <TextField label=tr("PSK/Password") value=password input_type="password"/>
                     <button
                         class="btn success provisioning-apply"
                         disabled=move || {
@@ -197,18 +198,18 @@ pub fn ProvisioningPage(on_applied: Callback<()>) -> impl IntoView {
                             if applying.get() {
                                 view! { <Spinner/> }.into_any()
                             } else {
-                                "Apply".into_any()
+                                tr("Apply").into_any()
                             }
                         }}
                     </button>
                 </div>
             </section>
         </div>
-        <Dialog open=success_dialog_open title="Wi-Fi configuration is applying">
+        <Dialog open=success_dialog_open title=tr("Wi-Fi configuration is applying")>
             <div class="dialog-content">
                 <p>
-                    "If you've entered your Wi-Fi credentials correctly, the robot should now join your network."
-                    <br/> "You can now close this page."
+                    {tr("If you've entered your Wi-Fi credentials correctly, the robot should now join your network.")}
+                    <br/> {tr("You can now close this page.")}
                 </p>
             </div>
         </Dialog>

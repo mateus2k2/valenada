@@ -127,6 +127,53 @@ While replacing mop pads might not always be necessary, it is strongly recommend
 
 ";
 
+/// The help dialog's text (Markdown), as in `robot/res/ConsumablesHelp.ts`.
+pub const CONSUMABLES_HELP_PT: &str = r"
+## Consumíveis
+
+Consumíveis são componentes do robô que precisam de limpeza, substituição ou outro trabalho de manutenção periódica.
+
+Eles vêm em duas variedades, que são basicamente a mesma coisa
+- horas de operação restantes
+- porcentagem restante
+
+Em algum momento, eles ficarão esgotados, exigindo que você faça a manutenção e os reinicie na interface do Valetudo.
+Isso os restaurará para as horas de operação de projeto definidas pelo fabricante ou para 100%.
+
+Não manter seus consumíveis pode levar à degradação do desempenho.<br/>
+Ainda assim, o Valetudo recomenda a inspeção manual da peça em questão. Você _pode_ conseguir usá-la por mais tempo do que o fabricante recomenda.
+
+
+### Tipos de consumíveis
+
+Existem vários tipos de consumíveis que exigem tratamento diferente.
+
+#### Escovas
+
+As escovas vêm em tipos diferentes, como a principal ou a lateral.
+Em algum momento, elas se desgastam e precisam ser substituídas.
+
+Muitas vezes elas também exigem a remoção de cabelos enrolados ou algo semelhante para um desempenho ideal, então você deve ficar de olho nelas.
+
+#### Filtros
+
+Os robôs aspiradores geralmente têm algum tipo de filtro, que precisa de limpeza periódica e substituição quando está desgastado.
+
+#### Sensores
+
+Seu robô tem alguns sensores, como os de distância de penhasco ou de parede, que são usados para a navegação e podem ficar obstruídos por sujeira, detritos, teias de aranha ou algo semelhante.
+A limpeza deles geralmente pode ser feita com um pano macio. Tome cuidado para não arranhar os sensores, pois eles são vitais para o funcionamento do robô.
+
+#### Rodas
+
+Assim como os sensores, também faz sentido verificar as rodas de tempos em tempos e remover qualquer sujeira e detritos.
+
+#### Esfregões
+
+Embora substituir as almofadas do esfregão nem sempre seja necessário, é altamente recomendável lavá-las adequadamente de tempos em tempos.
+
+";
+
 #[cfg(test)]
 mod tests {
     use super::*;

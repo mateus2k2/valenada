@@ -24,6 +24,7 @@ use crate::api::store::use_store;
 use crate::app::use_theme;
 use crate::components::Spinner;
 use crate::home::logic::robot_status;
+use crate::i18n::tr;
 use crate::util::browser::{now_ms, Listener};
 use leptos::prelude::*;
 use std::cell::RefCell;
@@ -754,9 +755,9 @@ pub fn MapPageFrame(#[prop(optional)] needs_status: bool, children: ChildrenFn) 
             1 => {
                 view! {
                     <div class="centered">
-                        <p class="error-text">"Error loading map data"</p>
+                        <p class="error-text">{tr("Error loading map data")}</p>
                         <button class="btn contained" on:click=move |_| store.map.refetch()>
-                            "Retry"
+                            {tr("Retry")}
                         </button>
                     </div>
                 }

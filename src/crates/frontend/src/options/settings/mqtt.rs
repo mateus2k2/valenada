@@ -14,6 +14,7 @@ use crate::components::{
     transformed_input, DetailPageHeaderRow, IconView, InfoBox, LoadState, PaperContainer, Skeleton,
     TextInformationGrid,
 };
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::options::settings_logic::{
     extract_host_from_url, mqtt_config_for_saving, mqtt_invalid_fields, mqtt_state_label,
@@ -111,9 +112,9 @@ fn MqttInput(
         None => typed,
     };
     let label = if required.is_some() {
-        format!("{title} *")
+        format!("{} *", tr(title))
     } else {
-        title.to_owned()
+        tr(title)
     };
     view! {
         <label class="field mqtt-field" class:invalid=invalid class:wide=multiline>
@@ -152,7 +153,7 @@ fn MqttInput(
                             <button
                                 type="button"
                                 class="icon-button field-adornment"
-                                title="Toggle password visibility"
+                                title=tr("Toggle password visibility")
                                 on:click=move |ev| {
                                     ev.prevent_default();
                                     reveal.update(|r| *r = !*r);
@@ -166,7 +167,7 @@ fn MqttInput(
                         }
                     })}
             </span>
-            <span class="field-helper">{helper_text}</span>
+            <span class="field-helper">{tr(helper_text)}</span>
         </label>
     }
 }
@@ -194,12 +195,12 @@ fn GroupBox(
                                 prop:checked=move || state.flag(get)
                                 on:change=move |ev| state.set_flag(set, event_target_checked(&ev))
                             />
-                            <span>{title}</span>
+                            <span>{tr(title)}</span>
                         </label>
                     }
                         .into_any()
                 }
-                None => view! { <span class="group-box-title">{title}</span> }.into_any(),
+                None => view! { <span class="group-box-title">{tr(title)}</span> }.into_any(),
             }}
             <Show when=open>
                 <div class="group-box-content">{children()}</div>
@@ -227,17 +228,17 @@ fn MqttStatusView(status: Query<MQTTStatus>) -> impl IntoView {
             return Vec::new();
         };
         vec![
-            ("Messages Sent".to_owned(), stats.count.sent.to_string()),
+            (tr("Messages Sent"), stats.count.sent.to_string()),
             (
-                "Bytes Sent".to_owned(),
+                tr("Bytes Sent"),
                 bytes_to_humans(stats.bytes.sent as f64),
             ),
             (
-                "Messages Received".to_owned(),
+                tr("Messages Received"),
                 stats.count.received.to_string(),
             ),
             (
-                "Bytes Received".to_owned(),
+                tr("Bytes Received"),
                 bytes_to_humans(stats.bytes.received as f64),
             ),
         ]
@@ -247,10 +248,10 @@ fn MqttStatusView(status: Query<MQTTStatus>) -> impl IntoView {
             return Vec::new();
         };
         vec![
-            ("Connects".to_owned(), stats.connects.to_string()),
-            ("Disconnects".to_owned(), stats.disconnects.to_string()),
-            ("Reconnects".to_owned(), stats.reconnects.to_string()),
-            ("Errors".to_owned(), stats.errors.to_string()),
+            (tr("Connects"), stats.connects.to_string()),
+            (tr("Disconnects"), stats.disconnects.to_string()),
+            (tr("Reconnects"), stats.reconnects.to_string()),
+            (tr("Errors"), stats.errors.to_string()),
         ]
     });
     view! {
@@ -258,7 +259,7 @@ fn MqttStatusView(status: Query<MQTTStatus>) -> impl IntoView {
             when=move || status.with(|s| s.is_some())
             fallback=move || {
                 if status.is_error() {
-                    view! { <p class="error-text load-state">"Error loading MQTT status"</p> }
+                    view! { <p class="error-text load-state">{tr("Error loading MQTT status")}</p> }
                         .into_any()
                 } else {
                     view! { <Skeleton height="4rem"/> }.into_any()
@@ -267,15 +268,15 @@ fn MqttStatusView(status: Query<MQTTStatus>) -> impl IntoView {
         >
             <StatusHero>
                 <HeroIcon icon=icon/>
-                <span class="status-hero-title">{move || mqtt_state_label(&state())}</span>
+                <span class="status-hero-title">{move || tr(mqtt_state_label(&state()))}</span>
                 <div class="stat-cards">
                     <section class="card stat-card">
-                        <h3>"Message Statistics"</h3>
+                        <h3>{tr("Message Statistics")}</h3>
                         <hr/>
                         <TextInformationGrid items=message_stats/>
                     </section>
                     <section class="card stat-card">
-                        <h3>"Connection Statistics"</h3>
+                        <h3>{tr("Connection Statistics")}</h3>
                         <hr/>
                         <TextInformationGrid items=connection_stats/>
                     </section>
@@ -368,7 +369,7 @@ fn MqttForm() -> impl IntoView {
                 view! {
                     <LoadState
                         is_error=Signal::derive(move || stored.is_error() || properties.is_error())
-                        error="Error loading MQTT configuration"
+                        error=tr("Error loading MQTT configuration")
                     />
                 }
             }
@@ -381,7 +382,7 @@ fn MqttForm() -> impl IntoView {
                         state.set_flag(|f, v| f.config.enabled = v, event_target_checked(&ev));
                     }
                 />
-                <span>"MQTT enabled"</span>
+                <span>{tr("MQTT enabled")}</span>
             </label>
             <GroupBox state=state title="Connection">
                 <div class="mqtt-fields">
@@ -437,7 +438,7 @@ fn MqttForm() -> impl IntoView {
                             />
                             <span class="switch-track"></span>
                         </span>
-                        <span>"Ignore certificate errors"</span>
+                        <span>{tr("Ignore certificate errors")}</span>
                     </label>
                 </GroupBox>
                 <GroupBox state=state title="Authentication">
@@ -523,7 +524,7 @@ fn MqttForm() -> impl IntoView {
                     />
                 </div>
                 <p class="mqtt-topic-preview">
-                    "The MQTT Topic structure will look like this:" <br/>
+                    {tr("The MQTT Topic structure will look like this:")} <br/>
                     <code>
                         <span
                             class="topic-prefix"
@@ -593,12 +594,12 @@ fn MqttForm() -> impl IntoView {
             <div class="form-info">
                 <InfoBox>
                     <p class="info-text">
-                        "Valenada is developed against and tested with the Mosquitto MQTT broker."
+                        {tr("Valenada is developed against and tested with the Mosquitto MQTT broker.")}
                         <br/>
-                        "In an ideal world, any broker would work, but in reality, some only implement subsets of the MQTT spec. "
-                        "Thus, if you're experiencing any issues, try Mosquitto."
+                        {tr("In an ideal world, any broker would work, but in reality, some only implement subsets of the MQTT spec. ")}
+                        {tr("Thus, if you're experiencing any issues, try Mosquitto.")}
                         <br/>
-                        "Another common issue are incorrectly configured ACLs. Because the MQTT v3 protocol does not provide feedback on ACL failures, Valenada cannot report these, meaning that things fail silently."
+                        {tr("Another common issue are incorrectly configured ACLs. Because the MQTT v3 protocol does not provide feedback on ACL failures, Valenada cannot report these, meaning that things fail silently.")}
                     </p>
                 </InfoBox>
             </div>
@@ -621,7 +622,7 @@ pub fn MQTTConnectivityPage() -> impl IntoView {
     view! {
         <PaperContainer>
             <DetailPageHeaderRow
-                title="MQTT Connectivity"
+                title=tr("MQTT Connectivity")
                 icon=Icon::Server
                 on_refresh=move |()| status.refetch()
                 refreshing=Signal::derive(move || status.is_fetching())

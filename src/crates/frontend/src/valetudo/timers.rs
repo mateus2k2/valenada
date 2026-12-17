@@ -1,7 +1,7 @@
 //! The timers page (`valetudo/timers/Timers.tsx`, `TimerCard.tsx`).
 
 use super::run_setting;
-use super::texts::TIMERS_HELP;
+use super::texts::{TIMERS_HELP, TIMERS_HELP_PT};
 use super::timer_edit_dialog::TimerEditDialog;
 use super::timer_logic::{
     action_label, convert_timer, dialog_timer_text, pre_action_summary, template, time_label,
@@ -11,6 +11,7 @@ use crate::api::store::{use_store, Query, Store};
 use crate::api::types::{Timer, TimerInformation, TimerProperties};
 use crate::api::{client, ApiError};
 use crate::components::{ConfirmationDialog, HelpDialog, IconView, PaperContainer, Skeleton};
+use crate::i18n::{tr, tr_or};
 use crate::icons::Icon;
 use leptos::prelude::*;
 use std::future::Future;
@@ -101,21 +102,21 @@ fn TimerCard(
                 </label>
                 <button
                     class="icon-button timer-delete"
-                    title="Delete"
+                    title=tr("Delete")
                     on:click=move |_| delete_open.set(true)
                 >
                     <IconView icon=Icon::Trash/>
                 </button>
                 <button
                     class="icon-button timer-edit"
-                    title="Edit"
+                    title=tr("Edit")
                     on:click=move |_| edit_open.set(true)
                 >
                     <IconView icon=Icon::Edit/>
                 </button>
                 <button
                     class="icon-button timer-execute"
-                    title="Execute now"
+                    title=tr("Execute now")
                     on:click=move |_| execute_open.set(true)
                 >
                     <IconView icon=Icon::Play filled=true/>
@@ -128,7 +129,7 @@ fn TimerCard(
                     .map(|(label, dow)| {
                         view! {
                             <span class:secondary-text=!local.dow.contains(dow)>
-                                {weekday_short(label)}
+                                {weekday_short(&tr(label))}
                             </span>
                         }
                     })
@@ -140,15 +141,15 @@ fn TimerCard(
                     {time_label(timer.hour, timer.minute)} " UTC"
                 </span>
             </div>
-            <p class="timer-action">{action_label(timer.action.type_)}</p>
+            <p class="timer-action">{tr(action_label(timer.action.type_))}</p>
             {pre_action_summary(&timer).map(|summary| view! { <p class="timer-action">{summary}</p> })}
         </section>
 
-        <ConfirmationDialog open=delete_open title="Delete timer?" on_accept=on_delete>
-            <p>"Do you really want to delete " {dialog_text.get_value()} "?"</p>
+        <ConfirmationDialog open=delete_open title=tr("Delete timer?") on_accept=on_delete>
+            <p>{tr("Do you really want to delete ")} {dialog_text.get_value()} "?"</p>
         </ConfirmationDialog>
-        <ConfirmationDialog open=execute_open title="Execute timer?" on_accept=on_execute>
-            <p>"Do you really want to execute " {dialog_text.get_value()} " right now?"</p>
+        <ConfirmationDialog open=execute_open title=tr("Execute timer?") on_accept=on_execute>
+            <p>{tr("Do you really want to execute ")} {dialog_text.get_value()} {tr(" right now?")}</p>
         </ConfirmationDialog>
         <Show when=move || edit_open.get()>
             <TimerEditDialog
@@ -185,7 +186,7 @@ pub fn Timers() -> impl IntoView {
             {move || {
                 let Some((information, timer_properties)) = current.get() else {
                     return if timers.is_error() || properties.is_error() {
-                        view! { <p class="error-text">"Error loading timers"</p> }.into_any()
+                        view! { <p class="error-text">{tr("Error loading timers")}</p> }.into_any()
                     } else {
                         view! { <Skeleton height="16rem"/> }.into_any()
                     };
@@ -193,7 +194,7 @@ pub fn Timers() -> impl IntoView {
                 let properties_for_dialog = StoredValue::new(timer_properties.clone());
                 view! {
                     <div class="timers-help">
-                        <button class="icon-button" title="Help" on:click=move |_| help_open.set(true)>
+                        <button class="icon-button" title=tr("Help") on:click=move |_| help_open.set(true)>
                             <IconView icon=Icon::Help/>
                         </button>
                     </div>
@@ -201,7 +202,7 @@ pub fn Timers() -> impl IntoView {
                         {if information.is_empty() {
                             view! {
                                 <p class="timers-empty">
-                                    "You currently don't have any timers configured in Valetudo."
+                                    {tr("You currently don't have any timers configured in Valetudo.")}
                                 </p>
                             }
                                 .into_any()
@@ -226,7 +227,7 @@ pub fn Timers() -> impl IntoView {
                         <button
                             class="fab timers-add-button"
                             aria-label="add"
-                            title="Add new timer"
+                            title=tr("Add new timer")
                             on:click=move |_| add_open.set(true)
                         >
                             <IconView icon=Icon::Plus/>
@@ -243,7 +244,7 @@ pub fn Timers() -> impl IntoView {
                 }
                     .into_any()
             }}
-            <HelpDialog open=help_open help_text=TIMERS_HELP/>
+            <HelpDialog open=help_open help_text=tr_or(TIMERS_HELP, TIMERS_HELP_PT)/>
         </PaperContainer>
     }
 }

@@ -100,6 +100,13 @@ by the robot.
 
 "#;
 
+pub const ROBOT_COVERAGE_MAP_PT: &str = r#"## Mapa de Cobertura do Robô
+
+Ao renderizar o trajeto com um traço muito mais grosso, esta visualização de mapa ao vivo permite que você identifique facilmente áreas que não foram alcançadas
+pelo robô.
+
+"#;
+
 pub const MAP_MANAGEMENT: &str = r#"## Map Management
 
 This page allows you to do map-related tasks. What exactly can be done here depends on your model of robot as well
@@ -134,8 +141,48 @@ Zones are just rectangles that you can draw on the map to send the robot there.
 Depending on the firmware of your robot, it might accept just one or multiple zones as an input.
 "#;
 
+pub const MAP_MANAGEMENT_PT: &str = r#"## Gerenciamento de Mapas
+
+Esta página permite que você realize tarefas relacionadas ao mapa. O que exatamente pode ser feito aqui depende do seu modelo de robô, bem
+como do seu firmware.<br/>Se você não vir algo nesta página, provavelmente não é suportado pelo seu robô.
+
+Alguns robôs podem exigir que você ative manualmente os mapas persistentes antes de poder fazer a maioria das coisas relacionadas ao mapa.
+Outros podem nem permitir desativar os mapas persistentes, porque por que você faria isso.
+
+Também existem alguns robôs antigos, que não têm mapas persistentes de forma alguma.
+
+Alguns robôs podem exigir uma tarefa de limpeza completa, incluindo o retorno à base por conta própria, para que um novo mapa seja salvo.
+Outros podem, opcionalmente, permitir um mapeamento rápido por meio de uma passagem de mapeamento ou até exigir uma passagem de mapeamento antes de poderem ser usados.
+
+### Terminologia
+
+Observe que todos esses conceitos precisam de suporte do firmware do seu robô.
+Nem tudo pode estar disponível em todos os robôs.
+
+#### Cômodos
+
+Um cômodo é uma partição do mapa definida pelo firmware do robô.
+Os cômodos permitem que você limpe apenas uma ou mais áreas predefinidas. A maioria dos firmwares também permite nomeá-los.
+
+Você pode conhecê-los como cômodos, porém eles não precisam necessariamente ser cômodos de verdade.
+Poderia, por exemplo, haver um cômodo que é apenas a área ao redor da sua mesa de jantar.
+
+Na maioria dos firmwares, o robô usa os dados dos cômodos para otimizar sua navegação e percorrer o caminho mais eficiente.
+
+#### Zonas
+
+Zonas são apenas retângulos que você pode desenhar no mapa para enviar o robô até lá.
+Dependendo do firmware do seu robô, ele pode aceitar apenas uma ou várias zonas como entrada.
+"#;
+
 pub const MAP_UTILITIES: &str = r#"## Map Utilities
 
 In this section, you will find useful things built on top of the map data provided by the robot.
+
+"#;
+
+pub const MAP_UTILITIES_PT: &str = r#"## Utilitários de Mapa
+
+Nesta seção, você encontrará coisas úteis construídas sobre os dados do mapa fornecidos pelo robô.
 
 "#;

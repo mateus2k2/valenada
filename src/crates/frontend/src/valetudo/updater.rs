@@ -1,6 +1,6 @@
 //! The updater page (`valetudo/Updater.tsx`).
 
-use super::texts::UPDATER_HELP;
+use super::texts::{UPDATER_HELP, UPDATER_HELP_PT};
 use super::updater_logic::{control, icon, shows_apply_warning, view, UpdaterControl, UpdaterView};
 use crate::api::client;
 use crate::api::store::{use_store, Query};
@@ -8,6 +8,7 @@ use crate::api::types::UpdaterState;
 use crate::components::{
     ConfirmationDialog, DetailPageHeaderRow, IconView, Markdown, PaperContainer, Skeleton, Spinner,
 };
+use crate::i18n::{tr, tr_or};
 use crate::icons::Icon;
 use leptos::prelude::*;
 
@@ -29,12 +30,12 @@ fn Changelog(title: String, changelog: String, open: bool) -> impl IntoView {
 
 fn state_content(state: UpdaterView) -> AnyView {
     match state {
-        UpdaterView::Busy => view! { <p>"The Updater is currently busy"</p> }.into_any(),
+        UpdaterView::Busy => view! { <p>{tr("The Updater is currently busy")}</p> }.into_any(),
         UpdaterView::Error { message } => view! { <p class="updater-error">{message}</p> }.into_any(),
         UpdaterView::Downloading { version, progress } => {
             view! {
                 <p>
-                    "The Updater is currently downloading version" <br/>
+                    {tr("The Updater is currently downloading version")} <br/>
                     <span class="updater-version">{version}</span>
                 </p>
                 <div
@@ -64,17 +65,17 @@ fn state_content(state: UpdaterView) -> AnyView {
         UpdaterView::Idle { current_version } => {
             view! {
                 <p>
-                    "You are currently running Valetudo " {current_version} "." <br/>
-                    "There may be newer versions of Valetudo available."
+                    {tr("You are currently running Valetudo ")} {current_version} "." <br/>
+                    {tr("There may be newer versions of Valetudo available.")}
                 </p>
             }
                 .into_any()
         }
         UpdaterView::ApplyPending { version } => {
-            view! { <p>"Successfully downloaded " {version}</p> }.into_any()
+            view! { <p>{tr("Successfully downloaded ")} {version}</p> }.into_any()
         }
         UpdaterView::Disabled => {
-            view! { <p>"The Updater was disabled in the Valetudo config."</p> }.into_any()
+            view! { <p>{tr("The Updater was disabled in the Valetudo config.")}</p> }.into_any()
         }
         UpdaterView::NoUpdateRequired {
             current_version,
@@ -83,7 +84,7 @@ fn state_content(state: UpdaterView) -> AnyView {
             let title = format!("Changelog for Valetudo {current_version}");
             view! {
                 <p class="updater-latest">
-                    "You are already running the latest version of Valetudo (" {current_version} ")"
+                    {tr("You are already running the latest version of Valetudo (")} {current_version} ")"
                 </p>
                 {changelog
                     .map(|changelog| {
@@ -93,7 +94,7 @@ fn state_content(state: UpdaterView) -> AnyView {
                 .into_any()
         }
         UpdaterView::Unknown => {
-            view! { <p class="secondary-text">"The Updater is in a state this interface does not know."</p> }
+            view! { <p class="secondary-text">{tr("The Updater is in a state this interface does not know.")}</p> }
                 .into_any()
         }
     }
@@ -132,14 +133,14 @@ fn UpdaterControls(
             <Show when=move || executing.get()>
                 <Spinner/>
             </Show>
-            {control.label}
+            {tr(control.label)}
         </button>
         {control
             .confirmation
             .map(|(title, paragraphs)| {
                 view! {
-                    <ConfirmationDialog open=dialog_open title=title on_accept=send>
-                        {paragraphs.iter().map(|text| view! { <p>{*text}</p> }).collect_view()}
+                    <ConfirmationDialog open=dialog_open title=tr(title) on_accept=send>
+                        {paragraphs.iter().map(|text| view! { <p>{tr(*text)}</p> }).collect_view()}
                     </ConfirmationDialog>
                 }
             })}
@@ -157,16 +158,16 @@ pub fn Updater() -> impl IntoView {
     view! {
         <PaperContainer>
             <DetailPageHeaderRow
-                title="Updater"
+                title=tr("Updater")
                 icon=Icon::Updater
-                help_text=UPDATER_HELP
+                help_text=tr_or(UPDATER_HELP, UPDATER_HELP_PT)
                 on_refresh=move |()| state.refetch()
                 refreshing=Signal::derive(move || state.is_fetching())
             />
             {move || {
                 let Some(updater_state) = current.get() else {
                     return if state.is_error() {
-                        view! { <p class="error-text">"Error loading Updater state"</p> }.into_any()
+                        view! { <p class="error-text">{tr("Error loading Updater state")}</p> }.into_any()
                     } else {
                         view! { <Skeleton height="12rem"/> }.into_any()
                     };
@@ -182,9 +183,9 @@ pub fn Updater() -> impl IntoView {
                             .then(|| {
                                 view! {
                                     <p class="updater-error updater-warning">
-                                        "Please keep in mind that each update can require troubleshooting post-update."
+                                        {tr("Please keep in mind that each update can require troubleshooting post-update.")}
                                         <br/>
-                                        "Make sure that you've thoroughly read the changelog to be aware of possible breaking changes."
+                                        {tr("Make sure that you've thoroughly read the changelog to be aware of possible breaking changes.")}
                                     </p>
                                 }
                             })}

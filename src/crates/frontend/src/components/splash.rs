@@ -61,7 +61,7 @@ fn SplashLoading() -> impl IntoView {
             <Spinner/>
         </div>
         // A new element per hint, so that the fade-in animation restarts.
-        {move || hint.get().map(|hint| view! { <p class="splash-hint">{hint}</p> })}
+        {move || hint.get().map(|hint| view! { <p class="splash-hint">{tr(hint)}</p> })}
     }
 }
 

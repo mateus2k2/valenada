@@ -1,10 +1,11 @@
 //! The consumables page (`robot/Consumables.tsx`).
 
-use super::consumables_logic::{consumable_row, find_state, CONSUMABLES_HELP};
+use super::consumables_logic::{consumable_row, find_state, CONSUMABLES_HELP, CONSUMABLES_HELP_PT};
 use crate::api::client;
 use crate::api::store::{use_store, Query};
 use crate::api::types::{Capability, ConsumableId, ConsumableMeta, ConsumableState};
 use crate::components::{ConfirmationDialog, ListMenu, PaperContainer, Skeleton, Spinner};
+use crate::i18n::{tr, tr_or};
 use leptos::prelude::*;
 
 /// One consumable: name, what is left (with a bar where a share can be
@@ -77,11 +78,11 @@ fn ConsumableItem(meta: ConsumableMeta, states: Query<Vec<ConsumableState>>) -> 
                     if resetting.get() {
                         view! { <Spinner/> }.into_any()
                     } else {
-                        "Reset".into_any()
+                        tr("Reset").into_any()
                     }
                 }}
             </button>
-            <ConfirmationDialog open=dialog_open title="Reset consumable?" on_accept=reset>
+            <ConfirmationDialog open=dialog_open title=tr("Reset consumable?") on_accept=reset>
                 <p>{move || row.get().reset_question()}</p>
             </ConfirmationDialog>
         </div>
@@ -108,9 +109,9 @@ pub fn Consumables() -> impl IntoView {
     view! {
         <PaperContainer>
             <ListMenu
-                primary_header="Consumables"
-                secondary_header="Monitor and reset consumable states"
-                help_text=CONSUMABLES_HELP
+                primary_header=tr("Consumables")
+                secondary_header=tr("Monitor and reset consumable states")
+                help_text=tr_or(CONSUMABLES_HELP, CONSUMABLES_HELP_PT)
             >
                 <For
                     each=consumables

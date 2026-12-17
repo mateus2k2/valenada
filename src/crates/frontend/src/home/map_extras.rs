@@ -9,6 +9,7 @@ use crate::api::http;
 use crate::api::store::Query;
 use crate::api::types::ObstacleImagesProperties;
 use crate::components::{Dialog, IconView, InfoBox, Skeleton, Spinner};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::map::zones::LiveMapMode;
 use crate::robot::camera_logic::{obstacle_image_path, placeholder_data_url};
@@ -39,8 +40,8 @@ pub fn LiveMapModeSwitcher(
         <div class="speed-dial" class:open=move || open.get()>
             <button
                 class="fab speed-dial-fab"
-                title="Map Mode Selector"
-                aria-label="Map Mode Selector"
+                title=tr("Map Mode Selector")
+                aria-label=tr("Map Mode Selector")
                 aria-expanded=move || open.get().to_string()
                 on:click=move |_| open.update(|o| *o = !*o)
             >
@@ -54,13 +55,13 @@ pub fn LiveMapModeSwitcher(
                             <button
                                 class="speed-dial-action"
                                 role="menuitem"
-                                aria-label=mode.label()
+                                aria-label=tr(mode.label())
                                 on:click=move |_| {
                                     set_mode.run(mode);
                                     open.set(false);
                                 }
                             >
-                                <span class="speed-dial-label">{mode.label()}</span>
+                                <span class="speed-dial-label">{tr(mode.label())}</span>
                                 <span class="fab small">
                                     <IconView icon=mode_icon(mode)/>
                                 </span>
@@ -165,7 +166,7 @@ pub fn ObstacleImage(
                     <img
                         class="obstacle-image"
                         class:loading=move || !loaded.get()
-                        alt="Obstacle"
+                        alt=tr("Obstacle")
                         width=width
                         height=height
                         src=move || {
@@ -201,7 +202,7 @@ pub fn ObstacleDialog(
     view! {
         <Dialog
             open=Signal::derive(move || obstacle.with(Option::is_some))
-            title="Obstacle Information"
+            title=tr("Obstacle Information")
             on_close=Callback::new(move |()| close())
         >
             <div class="dialog-content obstacle-dialog">
@@ -224,7 +225,7 @@ pub fn ObstacleDialog(
             </div>
             <div class="dialog-actions">
                 <button class="btn text" on:click=move |_| close()>
-                    "OK"
+                    {tr("OK")}
                 </button>
             </div>
         </Dialog>
@@ -241,18 +242,18 @@ pub fn IntegrationHelpDialog(
     view! {
         <Dialog
             open=open
-            title="Connect with other applications"
+            title=tr("Connect with other applications")
             on_close=Callback::new(move |()| open.set(false))
         >
             <div class="dialog-content integration-help">
-                <p>{help.helper_text()}</p>
+                <p>{tr(help.helper_text())}</p>
                 {help
                     .coordinates_warning()
                     .then(|| {
                         view! {
                             <InfoBox>
                                 <p class="integration-help-warning">
-                                    "Please note that the coordinates displayed here can become invalid if the underlying map changes."
+                                    {tr("Please note that the coordinates displayed here can become invalid if the underlying map changes.")}
                                 </p>
                             </InfoBox>
                         }
@@ -261,7 +262,7 @@ pub fn IntegrationHelpDialog(
             </div>
             <div class="dialog-actions">
                 <button class="btn text" on:click=move |_| open.set(false)>
-                    "OK"
+                    {tr("OK")}
                 </button>
             </div>
         </Dialog>

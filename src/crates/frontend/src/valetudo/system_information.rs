@@ -9,6 +9,7 @@ use crate::api::types::SystemRuntimeInfo;
 use crate::components::{
     Dialog, PaperContainer, RatioBar, ReloadableCard, Skeleton, TextInformationGrid,
 };
+use crate::i18n::tr;
 use leptos::prelude::*;
 
 /// A header/body pair as used inside the dialogs.
@@ -41,7 +42,7 @@ fn RuntimeDetails(runtime: SystemRuntimeInfo) -> impl IntoView {
                 {runtime_name}
             </button>
             <button class="btn" on:click=move |_| environment_open.set(true)>
-                "Environment"
+                {tr("Environment")}
             </button>
         </div>
         <Dialog
@@ -61,8 +62,8 @@ fn RuntimeDetails(runtime: SystemRuntimeInfo) -> impl IntoView {
                                 <table class="system-table">
                                     <thead>
                                         <tr>
-                                            <th>"Dependency"</th>
-                                            <th class="right">"Version"</th>
+                                            <th>{tr("Dependency")}</th>
+                                            <th class="right">{tr("Version")}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -86,21 +87,21 @@ fn RuntimeDetails(runtime: SystemRuntimeInfo) -> impl IntoView {
             </div>
             <div class="dialog-actions">
                 <button class="btn text" on:click=move |_| versions_open.set(false)>
-                    "Close"
+                    {tr("Close")}
                 </button>
             </div>
         </Dialog>
         <Dialog
             open=environment_open
-            title="Environment"
+            title=tr("Environment")
             on_close=Callback::new(move |()| environment_open.set(false))
         >
             <div class="dialog-content system-dialog">
                 <table class="system-table">
                     <thead>
                         <tr>
-                            <th>"Key"</th>
-                            <th>"Value"</th>
+                            <th>{tr("Key")}</th>
+                            <th>{tr("Value")}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -127,7 +128,7 @@ fn RuntimeDetails(runtime: SystemRuntimeInfo) -> impl IntoView {
             </div>
             <div class="dialog-actions">
                 <button class="btn text" on:click=move |_| environment_open.set(false)>
-                    "Close"
+                    {tr("Close")}
                 </button>
             </div>
         </Dialog>
@@ -141,13 +142,13 @@ fn SystemRuntimeInfoCard() -> impl IntoView {
     let current = Memo::new(move |_| runtime.data());
     view! {
         <ReloadableCard
-            title="Runtime Information"
+            title=tr("Runtime Information")
             loading=Signal::derive(move || runtime.is_fetching())
             on_reload=move |()| runtime.refetch()
         >
             {move || match current.get() {
                 None if runtime.is_pending() => view! { <Skeleton height="6rem"/> }.into_any(),
-                None => view! { <p class="error-text">"No runtime information"</p> }.into_any(),
+                None => view! { <p class="error-text">{tr("No runtime information")}</p> }.into_any(),
                 Some(info) => {
                     view! {
                         <TextInformationGrid items=runtime_items(&info)/>
@@ -167,7 +168,7 @@ fn information_view(loading: bool, items: Option<Vec<Item>>, missing: &'static s
     }
     match items {
         Some(items) => view! { <TextInformationGrid items=items/> }.into_any(),
-        None => view! { <p class="error-text">{missing}</p> }.into_any(),
+        None => view! { <p class="error-text">{tr(missing)}</p> }.into_any(),
     }
 }
 
@@ -204,7 +205,7 @@ pub fn SystemInformation() -> impl IntoView {
             return if host.is_pending() {
                 view! { <Skeleton height="12rem"/> }.into_any()
             } else {
-                view! { <p class="secondary-text">"No system host information"</p> }.into_any()
+                view! { <p class="secondary-text">{tr("No system host information")}</p> }.into_any()
             };
         };
         let memory = memory_bar(&info.mem);
@@ -212,16 +213,16 @@ pub fn SystemInformation() -> impl IntoView {
         view! {
             <TextInformationGrid items=host_items(&info)/>
             <div class="system-bars">
-                <span class="caption">"System Memory (RAM)"</span>
+                <span class="caption">{tr("System Memory (RAM)")}</span>
                 <RatioBar
                     total=memory.total
                     total_label=memory.total_label
                     partitions=memory.partitions
-                    none_legend_label="Free"
+                    none_legend_label=tr("Free")
                 />
             </div>
             <div class="system-bars">
-                <span class="caption">"CPU Usage"</span>
+                <span class="caption">{tr("CPU Usage")}</span>
                 {info
                     .cpus
                     .iter()
@@ -233,7 +234,7 @@ pub fn SystemInformation() -> impl IntoView {
                                     total=100.0
                                     partitions=cpu_partitions(&cpu.usage)
                                     hide_legend=index != last_cpu
-                                    none_legend_label="idle"
+                                    none_legend_label=tr("idle")
                                 />
                             </div>
                         }
@@ -247,10 +248,10 @@ pub fn SystemInformation() -> impl IntoView {
     view! {
         <PaperContainer>
             <div class="system-cards">
-                <ReloadableCard title="Robot">{robot_view}</ReloadableCard>
-                <ReloadableCard title="Valenada">{valetudo_view}</ReloadableCard>
+                <ReloadableCard title=tr("Robot")>{robot_view}</ReloadableCard>
+                <ReloadableCard title=tr("Valenada")>{valetudo_view}</ReloadableCard>
                 <ReloadableCard
-                    title="System Host Information"
+                    title=tr("System Host Information")
                     loading=Signal::derive(move || host.is_fetching())
                     on_reload=move |()| host.refetch()
                 >

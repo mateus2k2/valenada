@@ -1,6 +1,7 @@
 //! Text formatting shared by several pages (the original's `utils.ts`).
 
 use crate::api::types::{ValetudoDataPoint, ValetudoDataPointType};
+use crate::i18n::tr;
 
 /// "1d 02h 03m 04s"; days and seconds can be left out.
 pub fn seconds_to_humans(seconds: u64, show_seconds: bool, show_days: bool) -> String {
@@ -87,10 +88,10 @@ pub fn stat_value(stat: &ValetudoDataPoint) -> String {
 pub fn relative_time(timestamp_ms: f64, now_ms: f64) -> Option<String> {
     let seconds = ((now_ms - timestamp_ms) / 1000.0).floor();
     if seconds < 0.0 {
-        return Some("In the future".into());
+        return Some(tr("In the future"));
     }
     if seconds < 60.0 {
-        return Some("Just now".into());
+        return Some(tr("Just now"));
     }
     let plural = |n: f64| if n == 1.0 { "" } else { "s" };
     let minutes = (seconds / 60.0).floor();

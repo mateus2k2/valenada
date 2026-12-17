@@ -7,6 +7,7 @@
 
 use super::form::transformed_input;
 use super::{ConfirmationDialog, Dialog, HelpButton, IconView, Spinner};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use crate::router::href;
 use leptos::prelude::*;
@@ -84,7 +85,7 @@ pub fn ToggleSwitchListMenuItem(
         <ListMenuItem icon=icon primary_label=primary_label secondary_label=secondary_label>
             {move || {
                 if load_error.get() {
-                    view! { <span class="error-text list-item-error">"Error"</span> }.into_any()
+                    view! { <span class="error-text list-item-error">{tr("Error")}</span> }.into_any()
                 } else {
                     view! {
                         <label class="switch">
@@ -145,7 +146,7 @@ pub fn SelectListMenuItem(
                 if loading_options.get() {
                     view! { <Spinner/> }.into_any()
                 } else if load_error.get() {
-                    view! { <span class="error-text list-item-error">"Error"</span> }.into_any()
+                    view! { <span class="error-text list-item-error">{tr("Error")}</span> }.into_any()
                 } else {
                     view! {
                         <select
@@ -275,7 +276,7 @@ pub fn TextEditModalListMenuItem(
             </div>
             <button
                 class="btn list-item-button"
-                title="Edit"
+                title=tr("Edit")
                 disabled=move || loading.get()
                 on:click=move |_| {
                     editor_value.set(value.get_untracked());
@@ -319,10 +320,10 @@ pub fn TextEditModalListMenuItem(
                             dialog_open.set(false);
                         }
                     >
-                        "Save"
+                        {tr("Save")}
                     </button>
                     <button class="btn text" on:click=move |_| dialog_open.set(false)>
-                        "Cancel"
+                        {tr("Cancel")}
                     </button>
                 </div>
             </Dialog>

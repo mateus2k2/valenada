@@ -5,6 +5,7 @@
 use crate::api::client;
 use crate::api::store::Query;
 use crate::components::{PaperContainer, ReloadableCard};
+use crate::i18n::tr;
 use leptos::prelude::*;
 
 fn oi(v: Option<i64>) -> String {
@@ -48,31 +49,31 @@ pub fn DebugSensors() -> impl IntoView {
                         .map(|e| row(e.time.clone(), e.v.clone()))
                         .collect_view();
                     view! {
-                        <ReloadableCard title="Robot state">
-                            {row("State", d.state.unwrap_or_else(|| "—".into()))}
+                        <ReloadableCard title=tr("Robot state")>
+                            {row(tr("State"), d.state.unwrap_or_else(|| "—".into()))}
                         </ReloadableCard>
-                        <ReloadableCard title="Wheels">
-                            {row("L duty / curr", format!("{} / {}", oi(du.lwheel), oi(cu.lwheel)))}
-                            {row("R duty / curr", format!("{} / {}", oi(du.rwheel), oi(cu.rwheel)))}
+                        <ReloadableCard title=tr("Wheels")>
+                            {row(tr("L duty / curr"), format!("{} / {}", oi(du.lwheel), oi(cu.lwheel)))}
+                            {row(tr("R duty / curr"), format!("{} / {}", oi(du.rwheel), oi(cu.rwheel)))}
                         </ReloadableCard>
-                        <ReloadableCard title="Brushes & pump (duty)">
-                            {row("Fan", oi(du.fan))}
-                            {row("Roll / Side", format!("{} / {}", oi(du.roll), oi(du.side)))}
-                            {row("Mop L / R", format!("{} / {}", oi(du.lmop), oi(du.rmop)))}
-                            {row("Pump", oi(du.pump))}
+                        <ReloadableCard title=tr("Brushes & pump (duty)")>
+                            {row(tr("Fan"), oi(du.fan))}
+                            {row(tr("Roll / Side"), format!("{} / {}", oi(du.roll), oi(du.side)))}
+                            {row(tr("Mop L / R"), format!("{} / {}", oi(du.lmop), oi(du.rmop)))}
+                            {row(tr("Pump"), oi(du.pump))}
                         </ReloadableCard>
-                        <ReloadableCard title="Cliff / avoid / IR">
-                            {row("Cliff", oi(d.cliff))}
-                            {row("Avoid", oi(d.avoid))}
-                            {row("IR0 / IR1", format!("{} / {}", ohex(d.ir0), ohex(d.ir1)))}
+                        <ReloadableCard title=tr("Cliff / avoid / IR")>
+                            {row(tr("Cliff"), oi(d.cliff))}
+                            {row(tr("Avoid"), oi(d.avoid))}
+                            {row(tr("IR0 / IR1"), format!("{} / {}", ohex(d.ir0), ohex(d.ir1)))}
                         </ReloadableCard>
-                        <ReloadableCard title="Battery (BMS)">
-                            {row("Voltage", b.mv.map(|x| format!("{x} mV")).unwrap_or_else(|| "—".into()))}
-                            {row("Current", b.ma.map(|x| format!("{x} mA")).unwrap_or_else(|| "—".into()))}
-                            {row("SoC / Temp", format!("{} / {}", oi(b.soc), oi(b.temp)))}
+                        <ReloadableCard title=tr("Battery (BMS)")>
+                            {row(tr("Voltage"), b.mv.map(|x| format!("{x} mV")).unwrap_or_else(|| "—".into()))}
+                            {row(tr("Current"), b.ma.map(|x| format!("{x} mA")).unwrap_or_else(|| "—".into()))}
+                            {row(tr("SoC / Temp"), format!("{} / {}", oi(b.soc), oi(b.temp)))}
                         </ReloadableCard>
-                        <ReloadableCard title="Bumper">
-                            {row("Last", last)}
+                        <ReloadableCard title=tr("Bumper")>
+                            {row(tr("Last"), last)}
                             {events}
                         </ReloadableCard>
                     }

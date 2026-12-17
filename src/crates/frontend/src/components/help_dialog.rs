@@ -1,6 +1,7 @@
 //! Rendered Markdown and the help dialog built on it
 //! (`components/HelpDialog.tsx`).
 
+use crate::i18n::tr;
 use crate::util::markdown;
 use leptos::prelude::*;
 
@@ -27,7 +28,7 @@ pub fn HelpDialog(open: RwSignal<bool>, #[prop(into)] help_text: String) -> impl
                     <div class="markdown help-dialog-text" inner_html=html.get_value()></div>
                     <div class="dialog-actions">
                         <button class="btn text" on:click=move |_| open.set(false)>
-                            "OK"
+                            {tr("OK")}
                         </button>
                     </div>
                 </div>
@@ -41,7 +42,7 @@ pub fn HelpDialog(open: RwSignal<bool>, #[prop(into)] help_text: String) -> impl
 pub fn HelpButton(#[prop(into)] help_text: String) -> impl IntoView {
     let open = RwSignal::new(false);
     view! {
-        <button class="icon-button" title="Help" on:click=move |_| open.set(true)>
+        <button class="icon-button" title=tr("Help") on:click=move |_| open.set(true)>
             <super::IconView icon=crate::icons::Icon::Help/>
         </button>
         <HelpDialog open=open help_text=help_text/>

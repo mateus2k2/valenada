@@ -76,13 +76,58 @@ We do have to live in this world, but we do not have to be part of it.<br/>
 Now go have some ethical™ fun.
 "#;
 
+const DUSTSTREAMING_LECTURE_PT: &str = r#"
+Ei,
+
+Uma pausa rápida por um segundo.
+
+Você está prestes a ativar um recurso que é muito legal, mas que também muda fundamentalmente todo o seu modelo de ameaças.<br/>
+E não só para você, mas **também(!)** para as pessoas que moram com você ou que possam visitá-lo.
+
+Onde antes um robô aspirador era apenas um robô aspirador, ele agora pode atuar como uma câmera espiã oculta, deixando as pessoas ao redor sem absolutamente nenhuma forma de saber que podem estar sendo gravadas.
+
+Isso é ruim para terceiros, como seu parceiro ou amigos em visita, porque a privacidade é um direito humano fundamental. Desconsiderá-la - mesmo que apenas por falta de cuidado - pode resultar em perda de confiança, perda de fé e todas as consequências subsequentes que vêm disso.
+Além disso, é simplesmente ruim para você também, porque pode afetá-lo da mesma forma, já que qualquer dispositivo conectado à rede pode, em algum momento, ser controlado por um terceiro possivelmente hostil.
+
+Portanto, qualquer pessoa que visite o seu espaço **precisa** estar ciente de que alguém ou algo pode estar observando-a através do robô.
+Isso é uma exigência ética e, dependendo de onde você mora, também pode ser uma exigência legal.
+
+Como você é afetado exatamente da mesma forma, precisa se manter ciente disso também.
+No entanto, em algum momento você vai esquecer que esse é o caso, e deveria se planejar para esse desfecho provavelmente inevitável.
+
+Pode fazer sentido brincar com esse recurso por um tempo, se divertir um pouco e então simplesmente desativá-lo de novo, em vez de deixar a capacidade ociosa, pronta para ser usada de forma indevida.
+Ao fazer isso, você verá o quão discreto ele é e o quanto esses robôs conseguem ver.
+
+Em um mundo melhor, os fabricantes construiriam robôs com câmeras que tivessem LEDs de atividade com fiação física. E, idealmente, eles funcionariam totalmente offline.
+
+<br/>
+
+**Nota**:
+
+Este recurso vem com um killswitch remoto não autenticado, permitindo que justiceiros estranhos da internet façam o controle de danos enquanto fazem doomscrolling em dispositivos IoT acidentalmente expostos no shodan. Isso, porém, só ajuda um pouco e só o faz contra ameaças externas, que são o modo de falha bem menos provável aqui.
+
+Nem é preciso dizer que a vigilância fundamentalmente não consegue consertar a falta de confiança, por mais que os fornecedores de segurança adorariam fazer você acreditar no contrário.
+Mais câmeras não deixam sua casa mais segura e certamente também não consertam relacionamentos.
+
+- Não decida unilateralmente ativar isso em segredo.
+- Não peça consentimento de uma forma arquitetada para que dizer sim seja a única opção fácil.
+- Não coloque o peso da recusa sobre a outra parte.
+- Não tome a ausência de reclamações como consentimento.
+
+Essencialmente, resista aos padrões.<br/>
+Seja a antítese das tendências atuais do mercado: torne o opt-out e o dizer não totalmente sem atrito.
+
+Nós temos que viver neste mundo, mas não temos que fazer parte dele.<br/>
+Agora vá se divertir de forma ética™.
+"#;
+
 fn duststreaming_install_instructions(binary_path: &str) -> String {
     format!(
         r#"
-The video capture, processing and encoding part of the camera streaming feature lives in the gstreamer-based [duststreamer](https://github.com/hypfer/duststreamer).
-That is yet again another statically linked single binary to be dropped onto the robot - and also to be yeeted away to make camera streaming technically impossible again.
+A parte de captura, processamento e codificação de vídeo do recurso de streaming da câmera fica no [duststreamer](https://github.com/hypfer/duststreamer), baseado em gstreamer.
+Esse é, mais uma vez, outro binário único estaticamente vinculado para ser colocado no robô - e também para ser jogado fora e tornar o streaming da câmera tecnicamente impossível de novo.
 
-To complete the setup, place an executable `duststreamer` binary at `{binary_path}` and refresh.
+Para concluir a configuração, coloque um binário executável `duststreamer` em `{binary_path}` e atualize.
 "#
     )
 }
@@ -168,7 +213,7 @@ fn UpdateProviderItem() -> impl IntoView {
     let updating = RwSignal::new(false);
     let options: Vec<SelectOption> = UPDATE_PROVIDERS
         .iter()
-        .map(|(value, label)| SelectOption::new(*value, *label))
+        .map(|(value, label)| SelectOption::new(*value, tr(label)))
         .collect();
     view! {
         <SelectListMenuItem
@@ -286,7 +331,7 @@ fn DuststreamingEnableDialog(
             on_close=close
         >
             <div class="dialog-content">
-                <Markdown text=DUSTSTREAMING_LECTURE/>
+                <Markdown text=crate::i18n::tr_or(DUSTSTREAMING_LECTURE, DUSTSTREAMING_LECTURE_PT)/>
             </div>
             <div class="dialog-actions">
                 <button

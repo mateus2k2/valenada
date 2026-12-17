@@ -5,6 +5,7 @@ use crate::api::types::{
     CpuUsage, RobotInformation, RobotProperties, SystemHostInfo, SystemMemoryInfo,
     SystemRuntimeInfo, ValetudoInformation, ValetudoVersion,
 };
+use crate::i18n::tr;
 use crate::util::format::seconds_to_humans;
 use crate::util::ratio_bar::RatioBarPartition;
 
@@ -45,12 +46,12 @@ pub fn robot_items(
     }
     let mut items = Vec::new();
     if let Some(information) = information {
-        items.push(item("Manufacturer", &information.manufacturer));
-        items.push(item("Model", &information.model_name));
-        items.push(item("Valetudo Implementation", &information.implementation));
+        items.push(item(&tr("Manufacturer"), &information.manufacturer));
+        items.push(item(&tr("Model"), &information.model_name));
+        items.push(item(&tr("Valetudo Implementation"), &information.implementation));
     }
     if let Some(properties) = properties {
-        items.push(item("Firmware Version", &properties.firmware_version));
+        items.push(item(&tr("Firmware Version"), &properties.firmware_version));
     }
     Some(items)
 }
@@ -65,14 +66,14 @@ pub fn valetudo_items(
     }
     let mut items = Vec::new();
     if let Some(version) = version {
-        items.push(item("Release", &version.release));
-        items.push(item("Commit", &version.commit));
+        items.push(item(&tr("Release"), &version.release));
+        items.push(item(&tr("Commit"), &version.commit));
     }
     // The original shows "false" also when the information is missing.
     let embedded = information.is_some_and(|i| i.embedded);
-    items.push(item("Embedded", if embedded { "true" } else { "false" }));
+    items.push(item(&tr("Embedded"), if embedded { "true" } else { "false" }));
     if let Some(information) = information {
-        items.push(item("System ID", &information.system_id));
+        items.push(item(&tr("System ID"), &information.system_id));
     }
     Some(items)
 }
@@ -80,9 +81,9 @@ pub fn valetudo_items(
 /// Hostname, architecture and uptime of the host.
 pub fn host_items(host: &SystemHostInfo) -> Vec<Item> {
     vec![
-        item("Hostname", &host.hostname),
-        item("Arch", &host.arch),
-        item("Uptime", uptime(host.uptime)),
+        item(&tr("Hostname"), &host.hostname),
+        item(&tr("Arch"), &host.arch),
+        item(&tr("Uptime"), uptime(host.uptime)),
     ]
 }
 
@@ -107,7 +108,7 @@ pub fn memory_bar(mem: &SystemMemoryInfo) -> MemoryBar {
         total: mem.total,
         total_label: mebibytes(mem.free),
         partitions: vec![
-            part("System", system, system, "var(--c-green)"),
+            part(&tr("System"), system, system, "var(--c-green)"),
             part(
                 "Valenada",
                 mem.valetudo_current,
@@ -145,19 +146,19 @@ pub fn cpu_partitions(usage: &CpuUsage) -> Vec<RatioBarPartition> {
 /// The top of the "Runtime Information" card.
 pub fn runtime_items(runtime: &SystemRuntimeInfo) -> Vec<Item> {
     vec![
-        item("Valetudo uptime", uptime(runtime.uptime)),
+        item(&tr("Valetudo uptime"), uptime(runtime.uptime)),
         item("UID", runtime.uid.to_string()),
         item("GID", runtime.gid.to_string()),
         item("PID", runtime.pid.to_string()),
         item(
-            "Reincarnation",
+            &tr("Reincarnation"),
             if runtime.phoenix.can_reincarnate {
-                "Possible"
+                tr("Possible")
             } else {
-                "Impossible"
+                tr("Impossible")
             },
         ),
-        item("Generation", runtime.phoenix.generation.to_string()),
+        item(&tr("Generation"), runtime.phoenix.generation.to_string()),
         item("argv", runtime.argv.join(" ")),
     ]
 }

@@ -3,6 +3,7 @@
 
 use super::format::consumable_name;
 use crate::api::types::{event_class, event_interaction, ValetudoEvent};
+use crate::i18n::tr;
 
 /// How an event is presented: its text, whether it is an error, and the
 /// buttons it offers as (label, interaction, css class).
@@ -31,7 +32,7 @@ pub fn present(event: &ValetudoEvent) -> Presentation {
                 buttons: vec![("Reset", event_interaction::RESET, "warning")],
             },
             _ => Presentation {
-                text: "Consumable without type/subType depleted".into(),
+                text: tr("Consumable without type/subType depleted"),
                 is_error: true,
                 buttons: vec![],
             },
@@ -45,16 +46,16 @@ pub fn present(event: &ValetudoEvent) -> Presentation {
             buttons: dismiss("danger"),
         },
         event_class::PENDING_MAP_CHANGE => Presentation {
-            text: "A map change is pending. Do you want to accept the new map?".into(),
+            text: tr("A map change is pending. Do you want to accept the new map?"),
             is_error: false,
             buttons: vec![
                 ("Yes", event_interaction::YES, "success"),
                 ("No", event_interaction::NO, "danger"),
             ],
         },
-        event_class::DUST_BIN_FULL => plain("The dust bin is full. Please empty it.", "info"),
+        event_class::DUST_BIN_FULL => plain(&tr("The dust bin is full. Please empty it."), "info"),
         event_class::MOP_ATTACHMENT_REMINDER => {
-            plain("The mop is still attached to the robot.", "info")
+            plain(&tr("The mop is still attached to the robot."), "info")
         }
         event_class::MISSING_RESOURCE => {
             plain(event.message.as_deref().unwrap_or_default(), "warning")

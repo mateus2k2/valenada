@@ -10,6 +10,7 @@ use crate::api::client;
 use crate::api::store::{use_store, Query};
 use crate::api::types::{Capability, DuststreamingConfiguration, DuststreamingProperties};
 use crate::components::PaperContainer;
+use crate::i18n::tr;
 use leptos::ev;
 use leptos::prelude::*;
 
@@ -27,7 +28,7 @@ pub fn DuststreamPlaceholder(
                 alt=""
                 src=placeholder_data_url(properties.width, properties.height)
             />
-            {caption.map(|caption| view! { <p class="camera-caption">{caption}</p> })}
+            {caption.map(|caption| view! { <p class="camera-caption">{tr(caption)}</p> })}
         </div>
     }
 }

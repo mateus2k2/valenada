@@ -9,6 +9,7 @@ use crate::components::{
     ButtonListMenuItem, ConfirmationDialog, Dialog, IconView, LinkListMenuItem, ListMenu,
     ListMenuItem, PaperContainer, SpacerListMenuItem, Spinner, ToggleSwitchListMenuItem,
 };
+use crate::i18n::{tr, tr_or};
 use crate::icons::Icon;
 use crate::map::edit_logic::{map_export_file_name, map_export_json};
 use crate::map::help;
@@ -110,17 +111,17 @@ pub fn MapManagement() -> impl IntoView {
     view! {
         <PaperContainer>
             <ListMenu
-                primary_header="Robot-managed Map Features"
-                secondary_header="These features are managed and provided by the robot's firmware"
-                help_text=help::MAP_MANAGEMENT
+                primary_header=tr("Robot-managed Map Features")
+                secondary_header=tr("These features are managed and provided by the robot's firmware")
+                help_text=tr_or(help::MAP_MANAGEMENT, help::MAP_MANAGEMENT_PT)
             >
                 {persistent_map
                     .then(|| {
                         view! {
                             <ToggleSwitchListMenuItem
                                 icon=Icon::Save
-                                primary_label="Persistent maps"
-                                secondary_label="Store a persistent map"
+                                primary_label=tr("Persistent maps")
+                                secondary_label=tr("Store a persistent map")
                                 value=Signal::derive(move || {
                                     persistent_state.with(|s| s.is_some_and(|s| s.enabled))
                                 })
@@ -143,12 +144,12 @@ pub fn MapManagement() -> impl IntoView {
                         view! {
                             <ButtonListMenuItem
                                 icon=Icon::Layers
-                                primary_label="Mapping Pass"
-                                secondary_label="Create a new map"
-                                button_label="Go"
+                                primary_label=tr("Mapping Pass")
+                                secondary_label=tr("Create a new map")
+                                button_label=tr("Go")
                                 confirmation=(
-                                    "Start mapping pass?".to_owned(),
-                                    "Do you really want to start a mapping pass?".to_owned(),
+                                    tr("Start mapping pass?"),
+                                    tr("Do you really want to start a mapping pass?"),
                                 )
                                 loading=mapping_pass_starting
                                 action=move |()| {
@@ -168,13 +169,13 @@ pub fn MapManagement() -> impl IntoView {
                         view! {
                             <ButtonListMenuItem
                                 icon=Icon::LayersClear
-                                primary_label="Map Reset"
-                                secondary_label="Delete the current map"
-                                button_label="Go"
+                                primary_label=tr("Map Reset")
+                                secondary_label=tr("Delete the current map")
+                                button_label=tr("Go")
                                 button_color="error"
                                 confirmation=(
-                                    "Reset map?".to_owned(),
-                                    "Do you really want to reset the map?".to_owned(),
+                                    tr("Reset map?"),
+                                    tr("Do you really want to reset the map?"),
                                 )
                                 loading=map_resetting
                                 action=move |()| {
@@ -197,8 +198,8 @@ pub fn MapManagement() -> impl IntoView {
                             <LinkListMenuItem
                                 url="/options/map_management/segments"
                                 icon=Icon::Mode
-                                primary_label="Segment Management"
-                                secondary_label="Modify the maps segments"
+                                primary_label=tr("Segment Management")
+                                secondary_label=tr("Modify the maps segments")
                             />
                         }
                     })}
@@ -208,8 +209,8 @@ pub fn MapManagement() -> impl IntoView {
                             <LinkListMenuItem
                                 url="/options/map_management/virtual_restrictions"
                                 icon=Icon::Blocked
-                                primary_label="Virtual Restriction Management"
-                                secondary_label="Create, modify and delete various virtual restrictions"
+                                primary_label=tr("Virtual Restriction Management")
+                                secondary_label=tr("Create, modify and delete various virtual restrictions")
                             />
                         }
                     })}
@@ -219,8 +220,8 @@ pub fn MapManagement() -> impl IntoView {
                             <LinkListMenuItem
                                 url="/options/map_management/annotations"
                                 icon=Icon::Note
-                                primary_label="Map Annotation Management"
-                                secondary_label="Create, modify and delete various other map stuff"
+                                primary_label=tr("Map Annotation Management")
+                                secondary_label=tr("Create, modify and delete various other map stuff")
                             />
                         }
                     })}
@@ -231,8 +232,8 @@ pub fn MapManagement() -> impl IntoView {
                                 <LinkListMenuItem
                                     url="/options/map_management/saved_maps"
                                     icon=Icon::Map
-                                    primary_label="Saved Maps"
-                                    secondary_label="Switch between and rename stored maps"
+                                    primary_label=tr("Saved Maps")
+                                    secondary_label=tr("Switch between and rename stored maps")
                                 />
                             }
                         })
@@ -240,15 +241,15 @@ pub fn MapManagement() -> impl IntoView {
             </ListMenu>
             <div class="list-menu-gap"></div>
             <ListMenu
-                primary_header="Map Utilities"
-                secondary_header="Do neat things with the map"
-                help_text=help::MAP_UTILITIES
+                primary_header=tr("Map Utilities")
+                secondary_header=tr("Do neat things with the map")
+                help_text=tr_or(help::MAP_UTILITIES, help::MAP_UTILITIES_PT)
             >
                 <LinkListMenuItem
                     url="/options/map_management/robot_coverage"
                     icon=Icon::Crop
-                    primary_label="Robot Coverage Map"
-                    secondary_label="Check the robots coverage"
+                    primary_label=tr("Robot Coverage Map")
+                    secondary_label=tr("Check the robots coverage")
                 />
                 {move || {
                     spectator()
@@ -257,17 +258,17 @@ pub fn MapManagement() -> impl IntoView {
                                 <LinkListMenuItem
                                     url="/options/map_management/spectator"
                                     icon=Icon::Video
-                                    primary_label="Spectator Map"
-                                    secondary_label="Watch it clean"
+                                    primary_label=tr("Spectator Map")
+                                    secondary_label=tr("Watch it clean")
                                 />
                             }
                         })
                 }}
                 <ButtonListMenuItem
                     icon=Icon::Download
-                    primary_label="Export ValetudoMap"
-                    secondary_label="Download a ValetudoMap data export to use with other tools"
-                    button_label="Go"
+                    primary_label=tr("Export ValetudoMap")
+                    secondary_label=tr("Download a ValetudoMap data export to use with other tools")
+                    button_label=tr("Go")
                     loading=Signal::derive(move || {
                         exporting.get() || store.valetudo_information.is_pending()
                     })
@@ -276,12 +277,12 @@ pub fn MapManagement() -> impl IntoView {
             </ListMenu>
             <ConfirmationDialog
                 open=disable_dialog_open
-                title="Disable persistent maps?"
+                title=tr("Disable persistent maps?")
                 on_accept=Callback::new(move |()| set_persistent(false))
             >
                 <p>
-                    "Do you really want to disable persistent maps?" <br/>
-                    "This will delete the currently stored map."
+                    {tr("Do you really want to disable persistent maps?")} <br/>
+                    {tr("This will delete the currently stored map.")}
                 </p>
             </ConfirmationDialog>
         </PaperContainer>
@@ -304,7 +305,7 @@ pub fn SavedMapsPage() -> impl IntoView {
             switching.set(None);
             match result {
                 Ok(()) => {
-                    store.toast("Switched map", false);
+                    store.toast(tr("Switched map"), false);
                     robot_maps.refetch();
                 }
                 Err(e) => store.toast(format!("Failed to switch map: {e}"), true),
@@ -332,7 +333,7 @@ pub fn SavedMapsPage() -> impl IntoView {
             saving.set(false);
             match result {
                 Ok(()) => {
-                    store.toast("Renamed map", false);
+                    store.toast(tr("Renamed map"), false);
                     renaming.set(None);
                     robot_maps.refetch();
                 }
@@ -344,8 +345,8 @@ pub fn SavedMapsPage() -> impl IntoView {
     view! {
         <PaperContainer>
             <ListMenu
-                primary_header="Saved Maps"
-                secondary_header="Switch between the maps the robot has stored (e.g. one per floor), and rename them"
+                primary_header=tr("Saved Maps")
+                secondary_header=tr("Switch between the maps the robot has stored (e.g. one per floor), and rename them")
             >
                 {move || {
                     let data = robot_maps.data().unwrap_or_default();
@@ -353,8 +354,8 @@ pub fn SavedMapsPage() -> impl IntoView {
                         view! {
                             <ListMenuItem
                                 icon=Icon::Map
-                                primary_label="No saved maps"
-                                secondary_label="This robot has no stored maps yet"
+                                primary_label=tr("No saved maps")
+                                secondary_label=tr("This robot has no stored maps yet")
                             >
                                 {""}
                             </ListMenuItem>
@@ -378,12 +379,12 @@ pub fn SavedMapsPage() -> impl IntoView {
                                         icon=Icon::Map
                                         primary_label=label
                                         secondary_label=if active {
-                                            "Active"
+                                            tr("Active")
                                         } else {
-                                            "Switch to this map"
+                                            tr("Switch to this map")
                                         }
                                     >
-                                        {active.then(|| view! { <span class="map-row-active">"Active"</span> })}
+                                        {active.then(|| view! { <span class="map-row-active">{tr("Active")}</span> })}
                                         {(!active)
                                             .then(|| {
                                                 view! {
@@ -396,7 +397,7 @@ pub fn SavedMapsPage() -> impl IntoView {
                                                             if switching.get() == Some(id) {
                                                                 view! { <Spinner/> }.into_any()
                                                             } else {
-                                                                "Switch".into_any()
+                                                                tr("Switch").into_any()
                                                             }
                                                         }}
                                                     </button>
@@ -404,7 +405,7 @@ pub fn SavedMapsPage() -> impl IntoView {
                                             })}
                                         <button
                                             class="btn list-item-button"
-                                            title="Rename"
+                                            title=tr("Rename")
                                             on:click=move |_| open_rename.run((id, edit_from.clone()))
                                         >
                                             <IconView icon=Icon::Edit/>
@@ -420,14 +421,14 @@ pub fn SavedMapsPage() -> impl IntoView {
             </ListMenu>
             <Dialog
                 open=Signal::derive(move || renaming.get().is_some())
-                title="Rename map"
+                title=tr("Rename map")
                 on_close=close_rename
             >
                 <div class="dialog-content">
                     <input
                         class="input text-edit-input"
                         type="text"
-                        placeholder="Map name"
+                        placeholder=tr("Map name")
                         prop:value=move || editor.get()
                         on:input=move |ev| editor.set(event_target_value(&ev))
                     />
@@ -438,10 +439,10 @@ pub fn SavedMapsPage() -> impl IntoView {
                         disabled=move || saving.get()
                         on:click=move |_| save_rename()
                     >
-                        "Save"
+                        {tr("Save")}
                     </button>
                     <button class="btn text" on:click=move |_| renaming.set(None)>
-                        "Cancel"
+                        {tr("Cancel")}
                     </button>
                 </div>
             </Dialog>

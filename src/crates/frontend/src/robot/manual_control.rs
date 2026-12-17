@@ -25,6 +25,7 @@ use crate::api::types::{
 };
 use crate::api::ApiError;
 use crate::components::{IconView, PaperContainer, Skeleton};
+use crate::i18n::tr;
 use crate::icons::Icon;
 use leptos::ev;
 use leptos::leptos_dom::helpers::IntervalHandle;
@@ -223,7 +224,7 @@ fn typed_into_field(event: &web_sys::KeyboardEvent) -> bool {
 #[component]
 fn InputModeToggle(mode: RwSignal<InputMode>, controller: Controller) -> impl IntoView {
     view! {
-        <div class="button-group input-mode-toggle" role="group" aria-label="Input mode">
+        <div class="button-group input-mode-toggle" role="group" aria-label=tr("Input mode")>
             {InputMode::ALL
                 .into_iter()
                 .map(|m| {
@@ -239,7 +240,7 @@ fn InputModeToggle(mode: RwSignal<InputMode>, controller: Controller) -> impl In
                                 }
                             }
                         >
-                            {m.label()}
+                            {tr(m.label())}
                         </button>
                     }
                 })
@@ -338,8 +339,8 @@ fn DpadButton(
             node_ref=button
             class="btn dpad-button"
             class:held=move || held.get()
-            title=label
-            aria-label=label
+            title=tr(label)
+            aria-label=tr(label)
             disabled=move || !enabled.get()
             on:pointerdown=move |event| {
                 if !enabled.get_untracked() {
@@ -485,7 +486,7 @@ fn KonamiListener() -> impl IntoView {
         }
         if code.try_update_value(|c| c.feed(&event.key())) == Some(true) {
             store.toast(
-                "I found an easter egg and all I got was this lousy notification.",
+                tr("I found an easter egg and all I got was this lousy notification."),
                 false,
             );
         }
@@ -542,7 +543,7 @@ fn Controls(variant: Variant) -> impl IntoView {
     view! {
         <Show when=move || !loading.get() fallback=|| view! { <Skeleton height="12rem"/> }>
             <Show when=move || has_error.get()>
-                <p class="error-text">"Error loading manual controls"</p>
+                <p class="error-text">{tr("Error loading manual controls")}</p>
             </Show>
             <div class="manual-control-toggle">
                 <label class="labelled-switch">
@@ -555,7 +556,7 @@ fn Controls(variant: Variant) -> impl IntoView {
                         />
                         <span class="switch-track"></span>
                     </span>
-                    <span>"Enable manual control"</span>
+                    <span>{tr("Enable manual control")}</span>
                 </label>
             </div>
             <div class="manual-control-inputs">
@@ -647,11 +648,11 @@ pub fn ManualControl() -> impl IntoView {
         <PaperContainer>
             <div class="manual-control">
                 <div class="camera-frame embedded" style:aspect-ratio=cam_ratio>
-                    <img src=cam_src alt="camera" style="width:100%;height:100%;object-fit:contain"/>
+                    <img src=cam_src alt=tr("camera") style="width:100%;height:100%;object-fit:contain"/>
                 </div>
-                <div class="button-group" role="group" aria-label="Camera and talk-back">
-                    <button class="btn small" class:active=move || cam.get() == 1 on:click=move |_| cam.set(1)>"Side"</button>
-                    <button class="btn small" class:active=move || cam.get() == 0 on:click=move |_| cam.set(0)>"Front"</button>
+                <div class="button-group" role="group" aria-label=tr("Camera and talk-back")>
+                    <button class="btn small" class:active=move || cam.get() == 1 on:click=move |_| cam.set(1)>{tr("Side")}</button>
+                    <button class="btn small" class:active=move || cam.get() == 0 on:click=move |_| cam.set(0)>{tr("Front")}</button>
                     <button
                         class="btn small"
                         class:active=move || recording.get()
@@ -665,7 +666,7 @@ pub fn ManualControl() -> impl IntoView {
                             }
                         }
                     >
-                        {move || if recording.get() { "\u{23F9} Stop & send" } else { "\u{1F3A4} Talk" }}
+                        {move || if recording.get() { tr("\u{23F9} Stop & send") } else { tr("\u{1F3A4} Talk") }}
                     </button>
                 </div>
                 <canvas
@@ -689,7 +690,7 @@ pub fn ManualControl() -> impl IntoView {
                     Some(variant) => view! { <Controls variant=variant/> }.into_any(),
                     None => {
                         view! {
-                            <p class="error-text">"This robot does not support manual control."</p>
+                            <p class="error-text">{tr("This robot does not support manual control.")}</p>
                         }
                             .into_any()
                     }
