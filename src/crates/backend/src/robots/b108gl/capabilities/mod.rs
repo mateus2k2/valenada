@@ -46,7 +46,7 @@ pub use restrictions::B108glVirtualRestrictions;
 pub use segment_edit::B108glMapSegmentEdit;
 pub use segmentation::B108glMapSegmentation;
 pub use speaker_test::B108glSpeakerTest;
-pub use statistics::B108glCurrentStatistics;
+pub use statistics::{B108glCurrentStatistics, B108glTotalStatistics};
 pub use voicepack::B108glVoicePack;
 pub use volume::B108glSpeakerVolume;
 pub use water::B108glWaterUsage;

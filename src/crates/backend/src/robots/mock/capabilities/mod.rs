@@ -1,11 +1,13 @@
 //! In-memory capability implementations for the mock robot.
 
 mod dock;
+mod extras;
 mod navigation;
 mod network;
 mod settings;
 
 pub use dock::*;
+pub use extras::*;
 pub use navigation::*;
 pub use network::*;
 pub use settings::*;

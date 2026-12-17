@@ -111,6 +111,10 @@ impl B108glValetudoRobot {
             CapabilityType::CurrentStatistics,
             capabilities::B108glCurrentStatistics::new(transport.clone()),
         ));
+        core.register_capability(statistics::register(
+            CapabilityType::TotalStatistics,
+            capabilities::B108glTotalStatistics::new(),
+        ));
         core.register_capability(simple_toggle::register(
             CapabilityType::KeyLock,
             capabilities::B108glKeyLock::new(transport.clone()),

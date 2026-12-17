@@ -5,12 +5,16 @@ pub mod capabilities;
 use crate::config::Configuration;
 use crate::core::capabilities::pending_map_change_handling::PENDING_MAP_CHANGE_EVENT_ID;
 use crate::core::capabilities::{
-    auto_empty_dock_auto_empty_interval_control, auto_empty_dock_manual_trigger, basic_control,
-    carpet_sensor_mode_control, consumable_monitoring, do_not_disturb, go_to_location, locate,
-    manual_control, map_reset, map_segmentation, mapping_pass, mop_dock_clean_manual_trigger,
-    mop_dock_dry_manual_trigger, pending_map_change_handling, preset_selection, simple_toggle,
-    speaker_test, speaker_volume_control, statistics, voice_pack_management, wifi_configuration,
-    wifi_scan, zone_cleaning, CapabilityType,
+    auto_empty_dock_auto_empty_duration_control, auto_empty_dock_auto_empty_interval_control,
+    auto_empty_dock_manual_trigger, basic_control, carpet_sensor_mode_control, clean_route_control,
+    combined_virtual_restrictions, consumable_monitoring, do_not_disturb, duststreaming,
+    go_to_location, high_resolution_manual_control, locate, manual_control, map_annotations,
+    map_reset, map_segment_edit, map_segment_material_control, map_segment_rename, map_segmentation,
+    map_snapshot, mapping_pass, mop_dock_clean_manual_trigger, mop_dock_dry_manual_trigger,
+    mop_dock_mop_drying_time_control, mop_dock_mop_wash_temperature_control, obstacle_images,
+    pending_map_change_handling, preset_selection, quirks, simple_toggle, speaker_test,
+    speaker_volume_control, statistics, voice_pack_management, wifi_configuration, wifi_scan,
+    zone_cleaning, CapabilityType,
 };
 use crate::core::{ModelDetails, RobotCore, ValetudoRobot, PROPERTY_FIRMWARE_VERSION};
 use crate::events::{class, ValetudoEvent, ValetudoEventStore};
@@ -102,6 +106,42 @@ impl MockValetudoRobot {
             carpet_sensor_mode_control::register(mock::MockCarpetSensorModeControl::new()),
             mop_dock_clean_manual_trigger::register(mock::MockMopDock::new(c())),
             mop_dock_dry_manual_trigger::register(mock::MockMopDock::new(c())),
+            // Remaining capabilities, so the mock is a reference implementation
+            // of every capability type even where a real robot has none.
+            combined_virtual_restrictions::register(mock::MockCombinedVirtualRestrictions::new(
+                c(),
+            )),
+            map_segment_edit::register(Arc::new(mock::MockMapSegmentEdit)),
+            map_segment_rename::register(Arc::new(mock::MockMapSegmentRename)),
+            map_segment_material_control::register(Arc::new(mock::MockMapSegmentMaterialControl)),
+            map_annotations::register(Arc::new(mock::MockMapAnnotations)),
+            map_snapshot::register(Arc::new(mock::MockMapSnapshot)),
+            high_resolution_manual_control::register(mock::MockHighResolutionManualControl::new()),
+            obstacle_images::register(mock::MockObstacleImages::new(), c()),
+            quirks::register(mock::MockQuirks::new()),
+            duststreaming::register(mock::MockDuststreaming::new(), core.config.clone()),
+            auto_empty_dock_auto_empty_duration_control::register(
+                mock::MockAutoEmptyDockAutoEmptyDurationControl::new(),
+            ),
+            clean_route_control::register(mock::MockCleanRouteControl::new()),
+            mop_dock_mop_drying_time_control::register(
+                mock::MockMopDockMopDryingTimeControl::new(),
+            ),
+            mop_dock_mop_wash_temperature_control::register(
+                mock::MockMopDockMopWashTemperatureControl::new(),
+            ),
+            toggle(T::CameraLightControl, mock::MockToggle::new(true)),
+            toggle(
+                T::FloorMaterialDirectionAwareNavigationControl,
+                mock::MockToggle::new(true),
+            ),
+            toggle(T::MopDockMopAutoDryingControl, mock::MockToggle::new(true)),
+            toggle(T::MopExtensionControl, mock::MockToggle::new(true)),
+            toggle(
+                T::MopExtensionFurnitureLegHandlingControl,
+                mock::MockToggle::new(true),
+            ),
+            toggle(T::MopTwistControl, mock::MockToggle::new(true)),
         ];
         for capability in capabilities {
             core.register_capability(capability);
@@ -258,6 +298,26 @@ mod tests {
                 "CarpetSensorModeControlCapability",
                 "MopDockCleanManualTriggerCapability",
                 "MopDockDryManualTriggerCapability",
+                "CombinedVirtualRestrictionsCapability",
+                "MapSegmentEditCapability",
+                "MapSegmentRenameCapability",
+                "MapSegmentMaterialControlCapability",
+                "MapAnnotationsCapability",
+                "MapSnapshotCapability",
+                "HighResolutionManualControlCapability",
+                "ObstacleImagesCapability",
+                "QuirksCapability",
+                "DuststreamingCapability",
+                "AutoEmptyDockAutoEmptyDurationControlCapability",
+                "CleanRouteControlCapability",
+                "MopDockMopDryingTimeControlCapability",
+                "MopDockMopWashTemperatureControlCapability",
+                "CameraLightControlCapability",
+                "FloorMaterialDirectionAwareNavigationControlCapability",
+                "MopDockMopAutoDryingControlCapability",
+                "MopExtensionControlCapability",
+                "MopExtensionFurnitureLegHandlingControlCapability",
+                "MopTwistControlCapability",
             ]
         );
     }
