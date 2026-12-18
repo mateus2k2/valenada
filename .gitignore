@@ -14,7 +14,8 @@ memory/
 rea/
 home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/
 xiaomi-cloud-tokens-extractor/
-tools/
+# anchored to root so it doesn't shadow the tracked cli/tools/ sources
+/tools/
 
 # ===== large / binary / vendor data =====
 # *.apk = Xiaomi Home APK (large, proprietary); logs/ = UART captures;
