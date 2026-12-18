@@ -84,8 +84,13 @@ impl GoToLocationCapability for B108glGoToLocation {
         // The room (segment) the tapped point is in.
         let mut target: Option<(i64, HashSet<(i64, i64)>)> = None;
         for layer in map.layers.iter().filter(|l| l.type_ == LayerType::Segment) {
-            let pixels: HashSet<(i64, i64)> =
-                layer.pixels.chunks_exact(2).map(|c| (c[0], c[1])).collect();
+            // Pixel data is RLE-compressed (`[x, y, count]` runs); `pixels` is empty.
+            let mut pixels: HashSet<(i64, i64)> = HashSet::new();
+            for run in layer.compressed_pixels.chunks_exact(3) {
+                for k in 0..run[2] {
+                    pixels.insert((run[0] + k, run[1]));
+                }
+            }
             if pixels.contains(&(tx, ty)) {
                 if let Some(id) = layer
                     .meta_data

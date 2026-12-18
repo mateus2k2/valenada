@@ -138,7 +138,7 @@ impl B108glValetudoRobot {
             capabilities::B108glDoNotDisturb::new(transport.clone()),
         ));
         core.register_capability(zone_cleaning::register(
-            capabilities::B108glZoneCleaning::new(transport.clone()),
+            capabilities::B108glZoneCleaning::new(transport.clone(), core.clone()),
         ));
         core.register_capability(go_to_location::register(
             capabilities::B108glGoToLocation::new(transport.clone(), core.clone()),
