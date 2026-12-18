@@ -15,10 +15,10 @@ pub mod transport;
 use crate::config::Configuration;
 use crate::core::capabilities::{
     basic_control, carpet_sensor_mode_control, combined_virtual_restrictions,
-    consumable_monitoring, do_not_disturb, go_to_location, locate, manual_control, map_reset,
+    consumable_monitoring, do_not_disturb, locate, manual_control, map_reset,
     mapping_pass, map_segment_edit, map_segment_rename, map_segmentation, preset_selection, quirks,
     simple_toggle, speaker_test, speaker_volume_control, statistics, voice_pack_management,
-    wifi_configuration, wifi_scan, zone_cleaning, CapabilityType,
+    wifi_configuration, wifi_scan, CapabilityType,
 };
 use crate::core::{ModelDetails, RobotCore, RobotState, ValetudoRobot, PROPERTY_FIRMWARE_VERSION};
 use crate::events::ValetudoEventStore;
@@ -137,12 +137,11 @@ impl B108glValetudoRobot {
         core.register_capability(do_not_disturb::register(
             capabilities::B108glDoNotDisturb::new(transport.clone()),
         ));
-        core.register_capability(zone_cleaning::register(
-            capabilities::B108glZoneCleaning::new(transport.clone(), core.clone()),
-        ));
-        core.register_capability(go_to_location::register(
-            capabilities::B108glGoToLocation::new(transport.clone(), core.clone()),
-        ));
+        // Go-to and zone cleaning are intentionally NOT registered on the S20+:
+        // the firmware's rect clean (SLAM clean_rect) will not relocate across the
+        // map, and the only pure-navigate primitive (goto_position) is inert on
+        // this SLAM build. See workspace/ZONE_GOTO_ATTEMPTS.md for the full
+        // investigation and why these were removed.
         core.register_capability(map_reset::register(capabilities::B108glMapReset::new(
             transport.clone(),
         )));
