@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # bootcap.sh <baud> <seconds> <label>
 # Raw capture + readable-text extraction. Boot/wake the SoC during the window.
-cd "/mnt/c/Users/mateu/Downloads/PROGRAMACAO/Projetos/Aspirador"
+cd "$(dirname "$0")"
 BAUD="${1:-115200}"; SECS="${2:-20}"; LABEL="${3:-cap}"
 OUT="logs/${LABEL}_${BAUD}.bin"
 mkdir -p logs

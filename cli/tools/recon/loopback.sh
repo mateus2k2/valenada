@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # loopback.sh -- proves adapter TX->RX path works. Jumper adapter TX to adapter RX first.
-cd "/mnt/c/Users/mateu/Downloads/PROGRAMACAO/Projetos/Aspirador"
+cd "$(dirname "$0")"
 ./.venv/bin/python - <<'PY'
 import serial, time
 s = serial.Serial('/dev/ttyUSB0', 115200, timeout=1)
